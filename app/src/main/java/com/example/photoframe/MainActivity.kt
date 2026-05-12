@@ -68,6 +68,10 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.exifinterface.media.ExifInterface
 import androidx.palette.graphics.Palette
 import androidx.lifecycle.lifecycleScope
+import androidx.camera.core.*
+import androidx.camera.lifecycle.ProcessCameraProvider
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.disk.DiskCache
@@ -126,7 +130,7 @@ data class PhotoMetadata(
     val textColor: Color = Color.White
 )
 
-data class AppSettings(val isShuffle: Boolean = true, val durationSeconds: Int = 10, val isHighlightMode: Boolean = false, val overlayPos: OverlayPosition = OverlayPosition.AUTO, val isAutoNightMode: Boolean = true, val isLargeOverlay: Boolean = true)
+data class AppSettings(val isShuffle: Boolean = true, val durationSeconds: Int = 10, val isHighlightMode: Boolean = false, val overlayPos: OverlayPosition = OverlayPosition.AUTO, val isAutoNightMode: Boolean = true, val isLargeOverlay: Boolean = true, val isPresenceDetectionMode: Boolean = false)
 
 class MainActivity : ComponentActivity(), SensorEventListener {
     private lateinit var prefs: SharedPreferences
@@ -137,6 +141,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var isSleepTime by mutableStateOf(false)
     private var currentLux by mutableStateOf(100f)
     private var weatherInfo by mutableStateOf<WeatherInfo?>(null)
+    private var isPersonPresent by mutableStateOf(true)
+    private var cameraExecutor: ExecutorService? = null
 
     val customImageLoader by lazy {
         ImageLoader.Builder(this).memoryCache { MemoryCache.Builder(this).maxSizePercent(0.25).build() }
@@ -168,12 +174,50 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         prefs.getBoolean("is_highlight", false),
                         OverlayPosition.valueOf(prefs.getString("overlay_pos", "AUTO") ?: "AUTO"),
                         prefs.getBoolean("is_auto_night", true),
-                        prefs.getBoolean("is_large_overlay", false)
+                        prefs.getBoolean("is_large_overlay", true),
+                        prefs.getBoolean("is_presence_mode", false)
                     ) }
-                    PhotoFrameScreen(initialSettings, JAE_HYUN_BIRTH_CAL, ::saveSettings, customImageLoader, isSleepTime, isCharging, isFlat, currentLux, weatherInfo)
+                    LaunchedEffect(initialSettings.isPresenceDetectionMode) { if (initialSettings.isPresenceDetectionMode) startPresenceDetection(this@MainActivity) }
+                    PhotoFrameScreen(initialSettings, JAE_HYUN_BIRTH_CAL, ::saveSettings, customImageLoader, isSleepTime, isCharging, isFlat, currentLux, weatherInfo, isPersonPresent)
                 }
             }
         }
+    }
+
+    private fun startPresenceDetection(context: Context) {
+        if (cameraExecutor != null) return
+        cameraExecutor = Executors.newSingleThreadExecutor()
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        cameraProviderFuture.addListener({
+            val cameraProvider = cameraProviderFuture.get()
+            val faceDetector = FaceDetection.getClient(FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build())
+            val imageAnalysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+            
+            var lastDetectionTime = System.currentTimeMillis()
+            imageAnalysis.setAnalyzer(cameraExecutor!!) { imageProxy ->
+                val now = System.currentTimeMillis()
+                if (now - lastDetectionTime > 5000) { // 5초마다 분석
+                    val image = InputImage.fromMediaImage(imageProxy.image!!, imageProxy.imageInfo.rotationDegrees)
+                    faceDetector.process(image)
+                        .addOnSuccessListener { faces -> isPersonPresent = faces.isNotEmpty(); lastDetectionTime = now }
+                        .addOnCompleteListener { imageProxy.close() }
+                } else {
+                    imageProxy.close()
+                }
+            }
+            try {
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, imageAnalysis)
+            } catch (e: Exception) { Log.e("PhotoFrame", "Camera binding failed", e) }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    private fun stopPresenceDetection(context: Context) {
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        cameraProviderFuture.addListener({ cameraProviderFuture.get().unbindAll() }, ContextCompat.getMainExecutor(context))
+        cameraExecutor?.shutdown()
+        cameraExecutor = null
+        isPersonPresent = true
     }
 
     private fun hideSystemBars() {
@@ -242,15 +286,21 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             putString("overlay_pos", s.overlayPos.name)
             putBoolean("is_auto_night", s.isAutoNightMode)
             putBoolean("is_large_overlay", s.isLargeOverlay)
+            putBoolean("is_presence_mode", s.isPresenceDetectionMode)
             apply() 
         } 
+        if (s.isPresenceDetectionMode) startPresenceDetection(this) else stopPresenceDetection(this)
     }
 }
 
 @Composable
-fun PhotoFrameScreen(initialSettings: AppSettings, birthCal: Calendar, onSaveSettings: (AppSettings) -> Unit, imageLoader: ImageLoader, isSleepTime: Boolean, isCharging: Boolean, isFlat: Boolean, currentLux: Float, weather: WeatherInfo?) {
+fun PhotoFrameScreen(initialSettings: AppSettings, birthCal: Calendar, onSaveSettings: (AppSettings) -> Unit, imageLoader: ImageLoader, isSleepTime: Boolean, isCharging: Boolean, isFlat: Boolean, currentLux: Float, weather: WeatherInfo?, isPersonPresent: Boolean) {
     val context = LocalContext.current
-    val requiredPermissions = mutableListOf<String>().apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.READ_MEDIA_IMAGES) else add(Manifest.permission.READ_EXTERNAL_STORAGE); add(Manifest.permission.ACCESS_MEDIA_LOCATION) }
+    val requiredPermissions = mutableListOf<String>().apply { 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.READ_MEDIA_IMAGES) else add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        add(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        add(Manifest.permission.CAMERA)
+    }
     var permissionsGranted by remember { mutableStateOf(requiredPermissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results -> permissionsGranted = results.values.all { it } }
     LaunchedEffect(Unit) { if (!permissionsGranted) launcher.launch(requiredPermissions.toTypedArray()) }
@@ -259,26 +309,28 @@ fun PhotoFrameScreen(initialSettings: AppSettings, birthCal: Calendar, onSaveSet
     var resetTrigger by remember { mutableStateOf(0) }
     
     val isAutoNightActive = settings.isAutoNightMode && currentLux < 10f
-    val isStandby = isSleepTime || !isCharging || isFlat || isAutoNightActive
+    val isPresenceStandby = settings.isPresenceDetectionMode && !isPersonPresent
+    val isStandby = isSleepTime || !isCharging || isFlat || isAutoNightActive || isPresenceStandby
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         if (permissionsGranted) {
-            if (isStandby) StandbyScreen(isSleepTime, !isCharging, isFlat, isAutoNightActive)
+            if (isStandby) StandbyScreen(isSleepTime, !isCharging, isFlat, isAutoNightActive, isPresenceStandby)
             else {
                 PhotoSlideshow(settings, birthCal, { isSettingsOpen = true }, resetTrigger, imageLoader, weather)
                 if (isSettingsOpen) SettingsDialog(settings, { settings = it; onSaveSettings(it) }, { isSettingsOpen = false }, { resetTrigger++ })
             }
-        } else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("권한 필요", color = Color.White) }
+        } else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("권한 필요 (저장공간, 카메라)", color = Color.White) }
     }
 }
 
 @Composable
-fun StandbyScreen(isSleep: Boolean, isNotCharging: Boolean, isFlat: Boolean, isDark: Boolean) {
+fun StandbyScreen(isSleep: Boolean, isNotCharging: Boolean, isFlat: Boolean, isDark: Boolean, isNoPerson: Boolean) {
     Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val icon = when {
                 isSleep -> Icons.Default.NightsStay
                 isDark -> Icons.Default.Brightness4
+                isNoPerson -> Icons.Default.PersonOff
                 isNotCharging -> Icons.Default.BatteryAlert
                 else -> Icons.Default.StayCurrentPortrait
             }
@@ -287,6 +339,7 @@ fun StandbyScreen(isSleep: Boolean, isNotCharging: Boolean, isFlat: Boolean, isD
             val statusText = when {
                 isSleep -> "취침 모드"
                 isDark -> "야간 모드 (주변 어두움)"
+                isNoPerson -> "에너지 절약 모드 (사람 없음)"
                 isNotCharging -> "충전기 연결 필요"
                 else -> "보관 모드 (바닥)"
             }
@@ -500,6 +553,7 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isHighlightMode, { onC(s.copy(isHighlightMode = it)) }); Text("과거 오늘 사진만 보기") }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isAutoNightMode, { onC(s.copy(isAutoNightMode = it)) }); Text("지능형 야간 모드 (조도 센서)") }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isLargeOverlay, { onC(s.copy(isLargeOverlay = it)) }); Text("정보창 크게 보기 (크게 보기 모드)") }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isPresenceDetectionMode, { onC(s.copy(isPresenceDetectionMode = it)) }); Text("스마트 에너지 절약 (사람 감지 시에만 켬)") }
                 Spacer(Modifier.height(16.dp)); Text("정보창 위치 (Smart Placement)")
                 Row(Modifier.selectableGroup()) {
                     listOf(OverlayPosition.AUTO, OverlayPosition.BOTTOM_LEFT, OverlayPosition.BOTTOM_RIGHT).forEach { pos ->

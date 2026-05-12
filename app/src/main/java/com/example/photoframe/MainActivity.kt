@@ -126,7 +126,7 @@ data class PhotoMetadata(
     val textColor: Color = Color.White
 )
 
-data class AppSettings(val isShuffle: Boolean = true, val durationSeconds: Int = 10, val isHighlightMode: Boolean = false, val overlayPos: OverlayPosition = OverlayPosition.AUTO, val isAutoNightMode: Boolean = true)
+data class AppSettings(val isShuffle: Boolean = true, val durationSeconds: Int = 10, val isHighlightMode: Boolean = false, val overlayPos: OverlayPosition = OverlayPosition.AUTO, val isAutoNightMode: Boolean = true, val isLargeOverlay: Boolean = true)
 
 class MainActivity : ComponentActivity(), SensorEventListener {
     private lateinit var prefs: SharedPreferences
@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("photo_frame_settings", Context.MODE_PRIVATE)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        hideSystemBars()
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         registerReceiver(powerReceiver, IntentFilter().apply { addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_POWER_DISCONNECTED); addAction(Intent.ACTION_BATTERY_CHANGED) })
         
@@ -166,12 +167,24 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         prefs.getInt("duration_seconds", 10),
                         prefs.getBoolean("is_highlight", false),
                         OverlayPosition.valueOf(prefs.getString("overlay_pos", "AUTO") ?: "AUTO"),
-                        prefs.getBoolean("is_auto_night", true)
+                        prefs.getBoolean("is_auto_night", true),
+                        prefs.getBoolean("is_large_overlay", false)
                     ) }
                     PhotoFrameScreen(initialSettings, JAE_HYUN_BIRTH_CAL, ::saveSettings, customImageLoader, isSleepTime, isCharging, isFlat, currentLux, weatherInfo)
                 }
             }
         }
+    }
+
+    private fun hideSystemBars() {
+        val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
+        windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
     }
 
     private suspend fun fetchWeather(): WeatherInfo = withContext(Dispatchers.IO) {
@@ -228,6 +241,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             putBoolean("is_highlight", s.isHighlightMode)
             putString("overlay_pos", s.overlayPos.name)
             putBoolean("is_auto_night", s.isAutoNightMode)
+            putBoolean("is_large_overlay", s.isLargeOverlay)
             apply() 
         } 
     }
@@ -296,7 +310,11 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     var isPaused by remember { mutableStateOf(false) }
     var currentPoolIndex by remember { mutableStateOf(-1) }
     var showUI by remember { mutableStateOf(false) }
+    var showMap by remember { mutableStateOf(false) }
     var slideProgress by remember { mutableStateOf(0f) }
+    var progressAlignment by remember { mutableStateOf(Alignment.BottomCenter) }
+    var progressOffset by remember { mutableStateOf(Offset.Zero) }
+    var isProgressVertical by remember { mutableStateOf(false) }
     var relatedModeEndTime by remember { mutableStateOf(0L) }
     val isRelatedModeActive = remember(relatedModeEndTime) { System.currentTimeMillis() < relatedModeEndTime }
     var relatedPhotoPaths by remember { mutableStateOf<Set<String>>(setOf()) }
@@ -360,6 +378,12 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             currentPhotoFile = File(filtered[currentPoolIndex].path); transitionType = TransitionType.values().random(); slideProgress = 0f
             scale = 1f; offset = Offset.Zero
             if (filtered.size > 1) { val nIdx = (currentPoolIndex + 1) % filtered.size; imageLoader.enqueue(ImageRequest.Builder(context).data(File(filtered[nIdx].path)).size(2000).build()) }
+            
+            // 번인 방지: 진행 바 위치 순환 및 지터 적용
+            val edges = listOf(Alignment.BottomCenter, Alignment.TopCenter, Alignment.CenterStart, Alignment.CenterEnd)
+            progressAlignment = edges.random()
+            isProgressVertical = progressAlignment == Alignment.CenterStart || progressAlignment == Alignment.CenterEnd
+            progressOffset = Offset((-15..15).random().toFloat(), (-15..15).random().toFloat())
         }
     }
 
@@ -432,8 +456,26 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                 }
             }
         }
-        metadata?.let { PhotoInfoOverlay(it, weather) }
-        LinearProgressIndicator(progress = slideProgress, modifier = Modifier.fillMaxWidth().height(4.dp).align(Alignment.BottomCenter), color = Color(0xFFFFEB3B).copy(alpha = 0.8f), trackColor = Color.Transparent)
+        metadata?.let { PhotoInfoOverlay(it, weather, settings.isLargeOverlay) { showMap = true } }
+        if (showMap && metadata?.latitude != null && metadata?.longitude != null) {
+            MapDialog(metadata!!.latitude!!, metadata!!.longitude!!) { showMap = false }
+        }
+        
+        // 번인 방지 적용된 진행 바
+        val progressModifier = if (isProgressVertical) {
+            Modifier.fillMaxHeight().width(4.dp).align(progressAlignment).padding(vertical = 40.dp)
+        } else {
+            Modifier.fillMaxWidth().height(4.dp).align(progressAlignment).padding(horizontal = 40.dp)
+        }
+        LinearProgressIndicator(
+            progress = slideProgress,
+            modifier = progressModifier
+                .systemBarsPadding()
+                .offset(progressOffset.x.dp, progressOffset.y.dp),
+            color = Color.White.copy(alpha = 0.5f),
+            trackColor = Color.Transparent
+        )
+
         if (showUI) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxHeight().weight(1f).clickable { val f = photoPool.filter { if (isLandscape) it.width >= it.height else it.height > it.width }.sortedBy { it.path }; if (f.isNotEmpty()) { currentPoolIndex = if (currentPoolIndex <= 0) f.size - 1 else currentPoolIndex - 1; currentPhotoFile = File(f[currentPoolIndex].path); transitionType = TransitionType.FADE; slideProgress = 0f } })
@@ -457,6 +499,7 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isShuffle, { onC(s.copy(isShuffle = it)) }); Text("랜덤 재생") }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isHighlightMode, { onC(s.copy(isHighlightMode = it)) }); Text("과거 오늘 사진만 보기") }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isAutoNightMode, { onC(s.copy(isAutoNightMode = it)) }); Text("지능형 야간 모드 (조도 센서)") }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isLargeOverlay, { onC(s.copy(isLargeOverlay = it)) }); Text("정보창 크게 보기 (크게 보기 모드)") }
                 Spacer(Modifier.height(16.dp)); Text("정보창 위치 (Smart Placement)")
                 Row(Modifier.selectableGroup()) {
                     listOf(OverlayPosition.AUTO, OverlayPosition.BOTTOM_LEFT, OverlayPosition.BOTTOM_RIGHT).forEach { pos ->
@@ -473,26 +516,44 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
 }
 
 @Composable
-fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?) {
-    Box(Modifier.fillMaxSize().padding(32.dp)) {
-        Surface(modifier = Modifier.align(meta.detectedAlignment).animateContentSize(), color = meta.themeColor, shape = RoundedCornerShape(12.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                meta.ageInfo?.let { Text(it, color = Color(0xFFFFEB3B), fontSize = 24.sp, fontWeight = FontWeight.Bold) }
-                Text(meta.fileName, color = meta.textColor.copy(alpha = 0.6f), fontSize = 12.sp)
-                Text("${meta.date} ${meta.time}", color = meta.textColor, fontSize = 16.sp)
-                meta.location?.let { Text(it, color = meta.textColor.copy(alpha = 0.9f), fontSize = 14.sp) }
+fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolean, onLocationClick: () -> Unit) {
+    val scale = if (isLarge) 1.5f else 1.0f
+    Box(Modifier.fillMaxSize().systemBarsPadding().padding((32 * scale).toInt().dp)) {
+        Surface(modifier = Modifier.align(meta.detectedAlignment).animateContentSize().clickable { if (meta.latitude != null) onLocationClick() }, color = meta.themeColor, shape = RoundedCornerShape((12 * scale).toInt().dp)) {
+            Column(Modifier.padding((16 * scale).toInt().dp).width(IntrinsicSize.Max)) {
+                meta.ageInfo?.let { Text(it, color = Color(0xFFFFEB3B), fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold, softWrap = false) }
+                Text(meta.fileName, color = meta.textColor.copy(alpha = 0.6f), fontSize = (12 * scale).sp, softWrap = false)
+                Text("${meta.date} ${meta.time}", color = meta.textColor, fontSize = (16 * scale).sp, softWrap = false)
+                meta.location?.let { Text(it, color = meta.textColor.copy(alpha = 0.9f), fontSize = (14 * scale).sp, maxLines = 1) }
                 
                 weather?.let {
-                    Divider(Modifier.padding(vertical = 8.dp), color = meta.textColor.copy(alpha = 0.2f))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.WbSunny, null, tint = Color(0xFFFFEB3B), modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("${it.temp}°C ${it.condition}", color = meta.textColor, fontSize = 14.sp)
-                        Spacer(Modifier.width(12.dp))
+                    Divider(Modifier.padding(vertical = (8 * scale).toInt().dp), color = meta.textColor.copy(alpha = 0.2f))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.WbSunny, null, tint = Color(0xFFFFEB3B), modifier = Modifier.size((16 * scale).toInt().dp))
+                        Spacer(Modifier.width((4 * scale).toInt().dp))
+                        Text("${it.temp}°C ${it.condition}", color = meta.textColor, fontSize = (14 * scale).sp, maxLines = 1)
+                        Spacer(Modifier.width((12 * scale).toInt().dp))
                         val dustColor = when { it.pm10 > 80 -> Color.Red; it.pm10 > 30 -> Color(0xFFFFC107); else -> Color.Green }
-                        Text("미세 ${it.pm10}", color = dustColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("미세 ${it.pm10}", color = dustColor, fontSize = (12 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun MapDialog(lat: Double, lng: Double, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Surface(modifier = Modifier.fillMaxSize(0.9f), shape = RoundedCornerShape(16.dp), color = Color.White) {
+                AndroidView(factory = { context ->
+                    WebView(context).apply {
+                        webViewClient = WebViewClient()
+                        settings.javaScriptEnabled = true
+                        loadUrl("https://www.google.com/maps/search/?api=1&query=$lat,$lng")
+                    }
+                }, modifier = Modifier.fillMaxSize())
             }
         }
     }
@@ -517,16 +578,54 @@ private fun getLatLong(file: File): Pair<Double, Double> {
 private fun calculateDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val r = 6371e3; val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2); val da = Math.sin(Math.toRadians(lat2 - lat1) / 2).let { it * it } + Math.cos(p1) * Math.cos(p2) * Math.sin(Math.toRadians(lon2 - lon1) / 2).let { it * it }; return r * 2 * Math.atan2(Math.sqrt(da), Math.sqrt(1 - da))
 }
-private fun getExifDate(file: File): Long = try { ExifInterface(file.absolutePath).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)?.let { SimpleDateFormat("yyyy:MM:dd HH:mm:ss").parse(it).time } ?: file.lastModified() } catch(e:Exception) { file.lastModified() }
+private fun resolveBestDate(f: File): Long {
+    try {
+        val exif = ExifInterface(f.absolutePath)
+        val dStr = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+        if (dStr != null) return SimpleDateFormat("yyyy:MM:dd HH:mm:ss").parse(dStr)?.time ?: f.lastModified()
+        
+        val name = f.name
+        val patterns = listOf(
+            Regex("(\\d{4})(\\d{2})(\\d{2})"), // 20230512
+            Regex("(\\d{4})-(\\d{2})-(\\d{2})"), // 2023-05-12
+            Regex("(\\d{4})\\.(\\d{2})\\.(\\d{2})") // 2023.05.12
+        )
+        for (p in patterns) {
+            p.find(name)?.let {
+                val y = it.groupValues[1].toInt()
+                val m = it.groupValues[2].toInt() - 1
+                val d = it.groupValues[3].toInt()
+                return Calendar.getInstance().apply { set(y, m, d, 12, 0, 0) }.timeInMillis
+            }
+        }
+    } catch(e:Exception) {}
+    return f.lastModified()
+}
+
+private fun getExifDate(file: File): Long = resolveBestDate(file)
+
 private fun getImageDimensions(f: File): Pair<Int, Int> {
     val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; android.graphics.BitmapFactory.decodeFile(f.absolutePath, o); return if (ExifInterface(f.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1).let { it == 6 || it == 8 }) Pair(o.outHeight, o.outWidth) else Pair(o.outWidth, o.outHeight)
 }
 private fun extractEnhancedMetadata(context: Context, f: File, b: Calendar): PhotoMetadata {
-    val exif = ExifInterface(f.absolutePath); val dStr = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
-    var fD = ""; var fT = ""; var age = ""; var rD = 0L; var city: String? = null; var lat: Double? = null; var lng: Double? = null; var loc: String? = null
-    dStr?.let { try { val d = SimpleDateFormat("yyyy:MM:dd HH:mm:ss").parse(it); rD = d.time; fD = SimpleDateFormat("yyyy년 M월 d일").format(d); fT = SimpleDateFormat("HH:mm").format(d)
-        val pC = Calendar.getInstance().apply { time = d }; val pY = pC.get(Calendar.YEAR); age = when { pY >= 2021 -> "재현 ${pY - 2017 + 1}살"; pY >= 2019 -> "재현 ${((pY - 2017) * 12) + (pC.get(Calendar.MONTH) - b.get(Calendar.MONTH))}개월"; else -> "재현 D+${TimeUnit.MILLISECONDS.toDays(pC.timeInMillis - b.timeInMillis) + 1}" } } catch(e:Exception) {} }
+    val rD = resolveBestDate(f)
+    val d = Date(rD)
+    val fD = SimpleDateFormat("yyyy/MM/dd").format(d)
+    val fT = SimpleDateFormat("HH:mm").format(d)
+    
+    val pC = Calendar.getInstance().apply { time = d }
+    val pY = pC.get(Calendar.YEAR)
+    val age = when { 
+        pC.before(b) -> null
+        pY >= 2021 -> "재현 ${pY - 2017 + 1}살"
+        pY >= 2019 -> "재현 ${((pY - 2017) * 12) + (pC.get(Calendar.MONTH) - b.get(Calendar.MONTH))}개월"
+        else -> "재현 D+${TimeUnit.MILLISECONDS.toDays(pC.timeInMillis - b.timeInMillis) + 1}"
+    }
+
+    var city: String? = null; var lat: Double? = null; var lng: Double? = null; var loc: String? = "위치정보 없음"
+    val exif = ExifInterface(f.absolutePath)
     val ll = FloatArray(2); if (exif.getLatLong(ll)) { lat = ll[0].toDouble(); lng = ll[1].toDouble()
+        loc = "위치 확인중..."
         if (Geocoder.isPresent()) { try { val addr = Geocoder(context, Locale.KOREA).getFromLocation(lat, lng, 1)
                 if (!addr.isNullOrEmpty()) { val a = addr[0]; city = a.locality ?: a.adminArea; loc = listOfNotNull(a.countryName, city, a.subLocality, a.thoroughfare).joinToString("/") } } catch(e:Exception) {} } }
     return PhotoMetadata(f.name, fD, fT, loc, age, false, lat, lng, rD, city)

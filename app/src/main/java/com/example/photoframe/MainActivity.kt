@@ -34,6 +34,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -98,15 +100,16 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-class PhotoDbHelper(context: Context) : SQLiteOpenHelper(context, "photos.db", null, 4) {
+class PhotoDbHelper(context: Context) : SQLiteOpenHelper(context, "photos.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE photos (path TEXT PRIMARY KEY, width INTEGER, height INTEGER, last_modified INTEGER, exif_date INTEGER, lat REAL, lng REAL)")
+        db.execSQL("CREATE TABLE photos (path TEXT PRIMARY KEY, width INTEGER, height INTEGER, last_modified INTEGER, exif_date INTEGER, lat REAL, lng REAL, overlay_x REAL DEFAULT -1, overlay_y REAL DEFAULT -1)")
         createIndexes(db)
     }
     override fun onUpgrade(db: SQLiteDatabase, oldV: Int, newV: Int) {
         if (oldV < 2) db.execSQL("ALTER TABLE photos ADD COLUMN exif_date INTEGER DEFAULT 0")
         if (oldV < 3) { db.execSQL("ALTER TABLE photos ADD COLUMN lat REAL DEFAULT 0.0"); db.execSQL("ALTER TABLE photos ADD COLUMN lng REAL DEFAULT 0.0") }
         if (oldV < 4) createIndexes(db)
+        if (oldV < 5) { db.execSQL("ALTER TABLE photos ADD COLUMN overlay_x REAL DEFAULT -1"); db.execSQL("ALTER TABLE photos ADD COLUMN overlay_y REAL DEFAULT -1") }
     }
     private fun createIndexes(db: SQLiteDatabase) {
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_date ON photos(exif_date)")
@@ -116,7 +119,7 @@ class PhotoDbHelper(context: Context) : SQLiteOpenHelper(context, "photos.db", n
 
 data class WeatherInfo(val temp: Double = 0.0, val condition: String = "", val pm10: Int = 0, val pm25: Int = 0)
 
-data class SimplePhoto(val path: String, val width: Int, val height: Int, val exifDate: Long, val lat: Double, val lng: Double)
+data class SimplePhoto(val path: String, val width: Int, val height: Int, val exifDate: Long, val lat: Double, val lng: Double, val ox: Float, val oy: Float)
 enum class TransitionType { FADE, SLIDE_HORIZONTAL, SLIDE_VERTICAL, SCALE }
 enum class OverlayPosition { AUTO, BOTTOM_LEFT, BOTTOM_RIGHT, TOP_LEFT, TOP_RIGHT }
 
@@ -127,7 +130,8 @@ data class PhotoMetadata(
     val rawExifDate: Long = 0L, val city: String? = null,
     val detectedAlignment: Alignment = Alignment.BottomStart,
     val themeColor: Color = Color.Black.copy(alpha = 0.6f),
-    val textColor: Color = Color.White
+    val textColor: Color = Color.White,
+    val manualOffset: Offset = Offset(-1f, -1f)
 )
 
 data class AppSettings(val isShuffle: Boolean = true, val durationSeconds: Int = 10, val isHighlightMode: Boolean = false, val overlayPos: OverlayPosition = OverlayPosition.AUTO, val isAutoNightMode: Boolean = true, val isLargeOverlay: Boolean = true, val isPresenceDetectionMode: Boolean = false)
@@ -368,10 +372,14 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     var progressAlignment by remember { mutableStateOf(Alignment.BottomCenter) }
     var progressOffset by remember { mutableStateOf(Offset.Zero) }
     var isProgressVertical by remember { mutableStateOf(false) }
+    
+    var highlightModeEndTime by remember { mutableStateOf(0L) }
+    val isHighlightModeActive = remember(highlightModeEndTime, settings.isHighlightMode) { settings.isHighlightMode || System.currentTimeMillis() < highlightModeEndTime }
     var relatedModeEndTime by remember { mutableStateOf(0L) }
     val isRelatedModeActive = remember(relatedModeEndTime) { System.currentTimeMillis() < relatedModeEndTime }
     var relatedPhotoPaths by remember { mutableStateOf<Set<String>>(setOf()) }
 
+    var showMemoryDialog by remember { mutableStateOf(false) }
     var isLongPressing by remember { mutableStateOf(false) }
     val effectivePaused = isPaused || isLongPressing
     var scale by remember { mutableStateOf(1f) }
@@ -384,13 +392,15 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     val objectDetector = remember { ObjectDetection.getClient(ObjectDetectorOptions.Builder().setDetectorMode(ObjectDetectorOptions.SINGLE_IMAGE_MODE).enableMultipleObjects().build()) }
     var lastCornerIndex by remember { mutableStateOf(0) }
 
+    val scope = rememberCoroutineScope()
+
     LaunchedEffect(Unit, resetTrigger) {
         isIndexing = true
         withContext(Dispatchers.IO) {
             val db = dbHelper.writableDatabase
             if (resetTrigger > 0) db.delete("photos", null, null)
             val initialList = mutableListOf<SimplePhoto>()
-            db.rawQuery("SELECT path, width, height, exif_date, lat, lng FROM photos", null).use { c -> while (c.moveToNext()) initialList.add(SimplePhoto(c.getString(0), c.getInt(1), c.getInt(2), c.getLong(3), c.getDouble(4), c.getDouble(5))) }
+            db.rawQuery("SELECT path, width, height, exif_date, lat, lng, overlay_x, overlay_y FROM photos", null).use { c -> while (c.moveToNext()) initialList.add(SimplePhoto(c.getString(0), c.getInt(1), c.getInt(2), c.getLong(3), c.getDouble(4), c.getDouble(5), c.getFloat(6), c.getFloat(7))) }
             withContext(Dispatchers.Main) { photoPool = initialList }
             val photoDir = File(Environment.getExternalStorageDirectory(), "Media/Photoframe")
             if (!photoDir.exists()) photoDir.mkdirs()
@@ -412,16 +422,26 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                     c.close()
                 }
                 val finalList = mutableListOf<SimplePhoto>()
-                db.rawQuery("SELECT path, width, height, exif_date, lat, lng FROM photos", null).use { c -> while (c.moveToNext()) finalList.add(SimplePhoto(c.getString(0), c.getInt(1), c.getInt(2), c.getLong(3), c.getDouble(4), c.getDouble(5))) }
+                db.rawQuery("SELECT path, width, height, exif_date, lat, lng, overlay_x, overlay_y FROM photos", null).use { c -> while (c.moveToNext()) finalList.add(SimplePhoto(c.getString(0), c.getInt(1), c.getInt(2), c.getLong(3), c.getDouble(4), c.getDouble(5), c.getFloat(6), c.getFloat(7))) }
                 withContext(Dispatchers.Main) { photoPool = finalList }
             }
         }
         isIndexing = false
     }
 
+    val saveOverlayPosition: (String, Offset) -> Unit = { path, off ->
+        scope.launch(Dispatchers.IO) {
+            val db = dbHelper.writableDatabase
+            db.execSQL("UPDATE photos SET overlay_x = ?, overlay_y = ? WHERE path = ?", arrayOf(off.x, off.y, path))
+            withContext(Dispatchers.Main) {
+                photoPool = photoPool.map { if (it.path == path) it.copy(ox = off.x, oy = off.y) else it }
+            }
+        }
+    }
+
     val changePhoto = {
         var base = if (isRelatedModeActive) photoPool.filter { it.path in relatedPhotoPaths } else photoPool
-        if (settings.isHighlightMode && !isRelatedModeActive) {
+        if (isHighlightModeActive && !isRelatedModeActive) {
             val today = Calendar.getInstance()
             base = base.filter { p -> val pCal = Calendar.getInstance().apply { timeInMillis = p.exifDate }; pCal.get(Calendar.MONTH) == today.get(Calendar.MONTH) && pCal.get(Calendar.DAY_OF_MONTH) == today.get(Calendar.DAY_OF_MONTH) }
         }
@@ -432,7 +452,6 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             scale = 1f; offset = Offset.Zero
             if (filtered.size > 1) { val nIdx = (currentPoolIndex + 1) % filtered.size; imageLoader.enqueue(ImageRequest.Builder(context).data(File(filtered[nIdx].path)).size(2000).build()) }
             
-            // 번인 방지: 진행 바 위치 순환 및 지터 적용
             val edges = listOf(Alignment.BottomCenter, Alignment.TopCenter, Alignment.CenterStart, Alignment.CenterEnd)
             progressAlignment = edges.random()
             isProgressVertical = progressAlignment == Alignment.CenterStart || progressAlignment == Alignment.CenterEnd
@@ -440,14 +459,13 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         }
     }
 
-    val scope = rememberCoroutineScope()
     LaunchedEffect(currentPhotoFile) { 
         currentPhotoFile?.let { f -> 
             val res = withContext(Dispatchers.IO) {
                 val baseMeta = extractEnhancedMetadata(context, f, birthCal)
-                var align = Alignment.BottomStart
-                var tColor = Color.Black.copy(alpha = 0.6f)
-                var txtColor = Color.White
+                val photoInPool = photoPool.find { it.path == f.absolutePath }
+                val savedOffset = if (photoInPool != null && photoInPool.ox != -1f) Offset(photoInPool.ox, photoInPool.oy) else Offset(-1f, -1f)
+                var align = Alignment.BottomStart; var tColor = Color.Black.copy(alpha = 0.6f); var txtColor = Color.White
                 try {
                     val req = ImageRequest.Builder(context).data(f).size(500).build()
                     val r = imageLoader.execute(req)
@@ -456,18 +474,16 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                         val inputImage = InputImage.fromBitmap(bmp, 0)
                         val faces = faceDetector.process(inputImage).await()
                         val objects = objectDetector.process(inputImage).await()
-                        
                         val rects = faces.map { it.boundingBox } + objects.map { it.boundingBox }
                         align = selectSmartCorner(bmp.width, bmp.height, rects, lastCornerIndex)
                         lastCornerIndex = (lastCornerIndex + 1) % 4
-                        
                         val palette = Palette.from(bmp).generate()
                         val dominant = palette.getVibrantColor(AndroidColor.BLACK)
                         tColor = Color(dominant).copy(alpha = 0.7f)
                         txtColor = if (AndroidColor.red(dominant) * 0.299 + AndroidColor.green(dominant) * 0.587 + AndroidColor.blue(dominant) * 0.114 > 150) Color.Black else Color.White
                     }
                 } catch(e:Exception) { }
-                baseMeta.copy(detectedAlignment = align, themeColor = tColor, textColor = txtColor)
+                baseMeta.copy(detectedAlignment = align, themeColor = tColor, textColor = txtColor, manualOffset = savedOffset)
             }
             metadata = res
             scope.launch {
@@ -489,11 +505,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         Box(modifier = Modifier.fillMaxSize().pointerInput(Unit) {
             detectTapGestures(
                 onPress = { val pTime = System.currentTimeMillis(); isLongPressing = true; try { awaitRelease() } finally { isLongPressing = false
-                        if (System.currentTimeMillis() - pTime > 500 && scale == 1f) {
-                            val f = currentPhotoFile; val m = metadata
-                            if (f != null && m != null) { val rel = photoPool.filter { p -> (File(p.path).parent == f.parent) || (m.rawExifDate > 0 && p.exifDate > 0 && abs(p.exifDate - m.rawExifDate) <= TimeUnit.DAYS.toMillis(30)) || (m.city != null && p.lat != 0.0 && calculateDistance(m.latitude ?: 0.0, m.longitude ?: 0.0, p.lat, p.lng) < 50000) }.map { it.path }.toSet()
-                                if (rel.isNotEmpty()) { relatedPhotoPaths = rel; relatedModeEndTime = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(2) } }
-                        } } },
+                        if (System.currentTimeMillis() - pTime > 500 && scale == 1f) { showMemoryDialog = true } } },
                 onTap = { showUI = !showUI }
             )
         }.transformable(state = transformState)) {
@@ -509,25 +521,45 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                 }
             }
         }
-        metadata?.let { PhotoInfoOverlay(it, weather, settings.isLargeOverlay) { showMap = true } }
+        
+        if (showMemoryDialog) {
+            MemoryTripDialog(
+                isHighlightActive = isHighlightModeActive,
+                isRelatedActive = isRelatedModeActive,
+                onHighlight = { if (isHighlightModeActive) highlightModeEndTime = 0 else highlightModeEndTime = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(2); showMemoryDialog = false; changePhoto() },
+                onRelated = { if (isRelatedModeActive) relatedModeEndTime = 0 else {
+                    val f = currentPhotoFile; val m = metadata
+                    if (f != null && m != null) { val rel = photoPool.filter { p -> (File(p.path).parent == f.parent) || (m.rawExifDate > 0 && p.exifDate > 0 && abs(p.exifDate - m.rawExifDate) <= TimeUnit.DAYS.toMillis(30)) || (m.city != null && p.lat != 0.0 && calculateDistance(m.latitude ?: 0.0, m.longitude ?: 0.0, p.lat, p.lng) < 50000) }.map { it.path }.toSet()
+                        if (rel.isNotEmpty()) { relatedPhotoPaths = rel; relatedModeEndTime = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(2) } }
+                }; showMemoryDialog = false; changePhoto() },
+                onClose = { showMemoryDialog = false }
+            )
+        }
+
+        metadata?.let { meta ->
+            PhotoInfoOverlay(
+                meta = meta,
+                weather = weather,
+                isLarge = settings.isLargeOverlay,
+                onLocationClick = { showMap = true },
+                onDragFinished = { off -> currentPhotoFile?.let { saveOverlayPosition(it.absolutePath, off) } }
+            )
+        }
+        
+        if (isHighlightModeActive || isRelatedModeActive) {
+            MemoryBadge(isHighlight = isHighlightModeActive, modifier = Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(24.dp))
+        }
+
         if (showMap && metadata?.latitude != null && metadata?.longitude != null) {
             MapDialog(metadata!!.latitude!!, metadata!!.longitude!!) { showMap = false }
         }
         
-        // 번인 방지 적용된 진행 바
         val progressModifier = if (isProgressVertical) {
             Modifier.fillMaxHeight().width(4.dp).align(progressAlignment).padding(vertical = 40.dp)
         } else {
             Modifier.fillMaxWidth().height(4.dp).align(progressAlignment).padding(horizontal = 40.dp)
         }
-        LinearProgressIndicator(
-            progress = slideProgress,
-            modifier = progressModifier
-                .systemBarsPadding()
-                .offset(progressOffset.x.dp, progressOffset.y.dp),
-            color = Color.White.copy(alpha = 0.5f),
-            trackColor = Color.Transparent
-        )
+        LinearProgressIndicator(progress = slideProgress, modifier = progressModifier.systemBarsPadding().offset(progressOffset.x.dp, progressOffset.y.dp), color = Color.White.copy(alpha = 0.5f), trackColor = Color.Transparent)
 
         if (showUI) {
             Row(Modifier.fillMaxSize()) {
@@ -570,22 +602,32 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
 }
 
 @Composable
-fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolean, onLocationClick: () -> Unit) {
+fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolean, onLocationClick: () -> Unit, onDragFinished: (Offset) -> Unit) {
     val scale = if (isLarge) 1.5f else 1.0f
+    var dragOffset by remember(meta.fileName) { mutableStateOf(if (meta.manualOffset.x != -1f) meta.manualOffset else Offset.Zero) }
     Box(Modifier.fillMaxSize().systemBarsPadding().padding((32 * scale).toInt().dp)) {
-        Surface(modifier = Modifier.align(meta.detectedAlignment).animateContentSize().clickable { if (meta.latitude != null) onLocationClick() }, color = meta.themeColor, shape = RoundedCornerShape((12 * scale).toInt().dp)) {
+        Surface(
+            modifier = Modifier
+                .align(if (meta.manualOffset.x != -1f) Alignment.TopStart else meta.detectedAlignment)
+                .offset { IntOffset(dragOffset.x.toInt(), dragOffset.y.toInt()) }
+                .pointerInput(meta.fileName) {
+                    detectDragGestures(onDragEnd = { onDragFinished(dragOffset) }, onDrag = { change, dragAmount -> change.consume(); dragOffset += dragAmount })
+                }
+                .animateContentSize()
+                .clickable { if (meta.latitude != null) onLocationClick() },
+            color = meta.themeColor, shape = RoundedCornerShape((12 * scale).toInt().dp)
+        ) {
             Column(Modifier.padding((16 * scale).toInt().dp).width(IntrinsicSize.Max)) {
                 meta.ageInfo?.let { Text(it, color = Color(0xFFFFEB3B), fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold, softWrap = false) }
                 Text(meta.fileName, color = meta.textColor.copy(alpha = 0.6f), fontSize = (12 * scale).sp, softWrap = false)
                 Text("${meta.date} ${meta.time}", color = meta.textColor, fontSize = (16 * scale).sp, softWrap = false)
                 meta.location?.let { Text(it, color = meta.textColor.copy(alpha = 0.9f), fontSize = (14 * scale).sp, maxLines = 1) }
-                
                 weather?.let {
                     Divider(Modifier.padding(vertical = (8 * scale).toInt().dp), color = meta.textColor.copy(alpha = 0.2f))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.WbSunny, null, tint = Color(0xFFFFEB3B), modifier = Modifier.size((16 * scale).toInt().dp))
                         Spacer(Modifier.width((4 * scale).toInt().dp))
-                        Text("${it.temp}°C ${it.condition}", color = meta.textColor, fontSize = (14 * scale).sp, maxLines = 1)
+                        Text("${it.temp}°C ${it.condition}", color = meta.textColor, fontSize = (14 * scale).sp, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width((12 * scale).toInt().dp))
                         val dustColor = when { it.pm10 > 80 -> Color.Red; it.pm10 > 30 -> Color(0xFFFFC107); else -> Color.Green }
                         Text("미세 ${it.pm10}", color = dustColor, fontSize = (12 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -634,56 +676,54 @@ private fun calculateDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Do
 }
 private fun resolveBestDate(f: File): Long {
     try {
-        val exif = ExifInterface(f.absolutePath)
-        val dStr = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+        val exif = ExifInterface(f.absolutePath); val dStr = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
         if (dStr != null) return SimpleDateFormat("yyyy:MM:dd HH:mm:ss").parse(dStr)?.time ?: f.lastModified()
-        
         val name = f.name
-        val patterns = listOf(
-            Regex("(\\d{4})(\\d{2})(\\d{2})"), // 20230512
-            Regex("(\\d{4})-(\\d{2})-(\\d{2})"), // 2023-05-12
-            Regex("(\\d{4})\\.(\\d{2})\\.(\\d{2})") // 2023.05.12
-        )
-        for (p in patterns) {
-            p.find(name)?.let {
-                val y = it.groupValues[1].toInt()
-                val m = it.groupValues[2].toInt() - 1
-                val d = it.groupValues[3].toInt()
-                return Calendar.getInstance().apply { set(y, m, d, 12, 0, 0) }.timeInMillis
-            }
-        }
+        val patterns = listOf(Regex("(\\d{4})(\\d{2})(\\d{2})"), Regex("(\\d{4})-(\\d{2})-(\\d{2})"), Regex("(\\d{4})\\.(\\d{2})\\.(\\d{2})"))
+        for (p in patterns) { p.find(name)?.let { val y = it.groupValues[1].toInt(); val m = it.groupValues[2].toInt() - 1; val d = it.groupValues[3].toInt(); return Calendar.getInstance().apply { set(y, m, d, 12, 0, 0) }.timeInMillis } }
     } catch(e:Exception) {}
     return f.lastModified()
 }
-
 private fun getExifDate(file: File): Long = resolveBestDate(file)
-
 private fun getImageDimensions(f: File): Pair<Int, Int> {
     val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; android.graphics.BitmapFactory.decodeFile(f.absolutePath, o); return if (ExifInterface(f.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1).let { it == 6 || it == 8 }) Pair(o.outHeight, o.outWidth) else Pair(o.outWidth, o.outHeight)
 }
 private fun extractEnhancedMetadata(context: Context, f: File, b: Calendar): PhotoMetadata {
-    val rD = resolveBestDate(f)
-    val d = Date(rD)
-    val fD = SimpleDateFormat("yyyy/MM/dd").format(d)
-    val fT = SimpleDateFormat("HH:mm").format(d)
-    
-    val pC = Calendar.getInstance().apply { time = d }
-    val pY = pC.get(Calendar.YEAR)
-    val age = when { 
-        pC.before(b) -> null
-        pY >= 2021 -> "재현 ${pY - 2017 + 1}살"
-        pY >= 2019 -> "재현 ${((pY - 2017) * 12) + (pC.get(Calendar.MONTH) - b.get(Calendar.MONTH))}개월"
-        else -> "재현 D+${TimeUnit.MILLISECONDS.toDays(pC.timeInMillis - b.timeInMillis) + 1}"
-    }
-
+    val rD = resolveBestDate(f); val d = Date(rD); val fD = SimpleDateFormat("yyyy/MM/dd").format(d); val fT = SimpleDateFormat("HH:mm").format(d)
+    val pC = Calendar.getInstance().apply { time = d }; val pY = pC.get(Calendar.YEAR)
+    val age = when { pC.before(b) -> null; pY >= 2021 -> "재현 ${pY - 2017 + 1}살"; pY >= 2019 -> "재현 ${((pY - 2017) * 12) + (pC.get(Calendar.MONTH) - b.get(Calendar.MONTH))}개월"; else -> "재현 D+${TimeUnit.MILLISECONDS.toDays(pC.timeInMillis - b.timeInMillis) + 1}" }
     var city: String? = null; var lat: Double? = null; var lng: Double? = null; var loc: String? = "위치정보 없음"
-    val exif = ExifInterface(f.absolutePath)
-    val ll = FloatArray(2); if (exif.getLatLong(ll)) { lat = ll[0].toDouble(); lng = ll[1].toDouble()
-        loc = "위치 확인중..."
-        if (Geocoder.isPresent()) { try { val addr = Geocoder(context, Locale.KOREA).getFromLocation(lat, lng, 1)
-                if (!addr.isNullOrEmpty()) { val a = addr[0]; city = a.locality ?: a.adminArea; loc = listOfNotNull(a.countryName, city, a.subLocality, a.thoroughfare).joinToString("/") } } catch(e:Exception) {} } }
+    val exif = ExifInterface(f.absolutePath); val ll = FloatArray(2); if (exif.getLatLong(ll)) { lat = ll[0].toDouble(); lng = ll[1].toDouble(); loc = "위치 확인중..."
+        if (Geocoder.isPresent()) { try { val addr = Geocoder(context, Locale.KOREA).getFromLocation(lat, lng, 1); if (!addr.isNullOrEmpty()) { val a = addr[0]; city = a.locality ?: a.adminArea; loc = listOfNotNull(a.countryName, city, a.subLocality, a.thoroughfare).joinToString("/") } } catch(e:Exception) {} } }
     return PhotoMetadata(f.name, fD, fT, loc, age, false, lat, lng, rD, city)
 }
 private fun getTransitionSpec(t: TransitionType): ContentTransform {
     val d = 1500; return when (t) { TransitionType.FADE -> fadeIn(tween(d)) togetherWith fadeOut(tween(d)); TransitionType.SCALE -> scaleIn(tween(d), 0.8f) + fadeIn() togetherWith scaleOut(tween(d), 1.2f) + fadeOut(); else -> slideInHorizontally(tween(d), { it }) + fadeIn() togetherWith slideOutHorizontally(tween(d), { -it }) + fadeOut() }
+}
+
+@Composable
+fun MemoryTripDialog(isHighlightActive: Boolean, isRelatedActive: Boolean, onHighlight: () -> Unit, onRelated: () -> Unit, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose) {
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(320.dp)) {
+            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFFFD700), modifier = Modifier.size(48.dp))
+                Spacer(Modifier.height(16.dp)); Text("추억 여행을 떠날까요?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp)); Text("원하는 모드를 선택해 주세요.", style = MaterialTheme.typography.bodyMedium, color = Color.Gray); Spacer(Modifier.height(24.dp))
+                Button(onClick = onHighlight, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (isHighlightActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)) { Text(if (isHighlightActive) "오늘의 추억 모드 끄기" else "오늘의 추억 보기 (매년 오늘)") }
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onRelated, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (isRelatedActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)) { Text(if (isRelatedActive) "관련된 추억 모드 끄기" else "관련된 추억 보기 (비슷한 시기/장소)") }
+                Spacer(Modifier.height(12.dp)); TextButton(onClick = onClose) { Text("취소") }
+            }
+        }
+    }
+}
+
+@Composable
+fun MemoryBadge(isHighlight: Boolean, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, color = Color(0xFFFFD700).copy(alpha = 0.8f), shape = RoundedCornerShape(16.dp), shadowElevation = 8.dp) {
+        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(imageVector = if (isHighlight) Icons.Default.EventNote else Icons.Default.AutoAwesome, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp)); Text(text = if (isHighlight) "오늘의 추억 여행 중" else "관련된 추억 여행 중", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
 }

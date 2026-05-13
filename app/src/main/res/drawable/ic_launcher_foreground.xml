@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Frame -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,24h60v60h-60z M80,80V28h-52v52h52z" />
+    <!-- Image placeholder inside -->
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M32,32h44v44h-44z" />
+    <!-- Mountains icon inside placeholder -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,64l10,-12l8,10l6,-6l10,12z" />
+    <!-- Sun -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M64,44a4,4 0,1 1,-8 0a4,4 0,1 1,8 0" />
+</vector>

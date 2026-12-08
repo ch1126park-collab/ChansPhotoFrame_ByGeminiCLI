@@ -12,6 +12,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,9 +25,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +39,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import java.io.File
 
 @Composable
 fun StandbyScreen(isSleep: Boolean, isNotCharging: Boolean, isFlat: Boolean, isDark: Boolean, isNoPerson: Boolean) {
@@ -213,6 +221,71 @@ fun MemoryBadge(isHighlight: Boolean, modifier: Modifier = Modifier) {
         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(imageVector = if (isHighlight) Icons.Default.EventNote else Icons.Default.AutoAwesome, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp)); Text(text = if (isHighlight) "오늘의 추억 여행 중" else "관련된 추억 여행 중", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun FolderGalleryDialog(
+    folderName: String,
+    photos: List<SimplePhoto>,
+    onSelect: (SimplePhoto) -> Unit,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxSize(0.92f),
+            shape = RoundedCornerShape(20.dp),
+            color = Color(0xFF121212)
+        ) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Folder, null, tint = Color(0xFFFFD700))
+                        Spacer(Modifier.width(8.dp))
+                        Text("$folderName (${photos.size})", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, contentDescription = "닫기", tint = Color.White)
+                    }
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(140.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(photos, key = { it.path }) { photo ->
+                        Box(
+                            modifier = Modifier
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.DarkGray)
+                                .clickable { onSelect(photo) }
+                        ) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context).data(File(photo.path)).size(300).build(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (photo.isVideo) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayCircleOutline,
+                                    contentDescription = "동영상",
+                                    tint = Color.White,
+                                    modifier = Modifier.align(Alignment.Center).size(40.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -338,11 +338,25 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     var relatedPhotoPaths by remember { mutableStateOf<Set<String>>(setOf()) }
 
     var showMemoryDialog by remember { mutableStateOf(false) }
+    var showFolderGrid by remember { mutableStateOf(false) }
     var isLongPressing by remember { mutableStateOf(false) }
     val effectivePaused = isPaused || isLongPressing
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    val transformState = rememberTransformableState { z, o, _ -> if (effectivePaused) { scale *= z; offset += o } }
+    val transformState = rememberTransformableState { z, o, _ ->
+        val nextScale = scale * z
+        if (nextScale < 0.8f) {
+            isPaused = true
+            showFolderGrid = true
+            scale = 1f
+            offset = Offset.Zero
+        } else if (effectivePaused) {
+            scale = nextScale.coerceIn(0.75f, 5f)
+            offset += o
+        } else {
+            scale = nextScale.coerceIn(0.75f, 1f)
+        }
+    }
     val relatedEffectScale by animateFloatAsState(targetValue = if (isRelatedModeActive) 1.05f else 1.0f, animationSpec = tween(1000))
     val animScale = remember { Animatable(1f) }; val animTranslationX = remember { Animatable(0f) }; val animTranslationY = remember { Animatable(0f) }; val animRotation = remember { Animatable(0f) }
 
@@ -536,6 +550,29 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
 
         if (showMap && metadata?.latitude != null && metadata?.longitude != null) {
             MapDialog(metadata!!.latitude!!, metadata!!.longitude!!) { showMap = false }
+        }
+
+        if (showFolderGrid && currentPhotoFile != null) {
+            val parentDir = currentPhotoFile!!.parent
+            val folderPhotos = remember(parentDir, photoPool) {
+                photoPool.filter { File(it.path).parent == parentDir }.sortedBy { it.path }
+            }
+            FolderGalleryDialog(
+                folderName = File(parentDir ?: "").name.ifEmpty { "폴더" },
+                photos = folderPhotos,
+                onSelect = { selected ->
+                    currentPhotoFile = File(selected.path)
+                    slideProgress = 0f
+                    scale = 1f
+                    offset = Offset.Zero
+                    showFolderGrid = false
+                    isPaused = false
+                },
+                onClose = {
+                    showFolderGrid = false
+                    isPaused = false
+                }
+            )
         }
         
         val progressModifier = if (isProgressVertical) {

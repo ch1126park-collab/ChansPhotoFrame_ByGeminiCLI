@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 7단계: 정보창 배경 블러(Glassmorphism) 적용
+1. **Glassmorphism UI (`PhotoFrameComponents.kt`)**: `PhotoInfoOverlay`의 배경 전용 레이어를 분리하여 Android 12+에서는 `Modifier.blur(12.dp)`를 적용하고, 구버전에서는 반투명 배경(`alpha = 0.55f`) + 얇은 유리 테두리(`BorderStroke`) + 그림자(`shadowElevation`)로 폴백되도록 구현.
+2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 6단계: 이전 사진 버튼 동작 통일
 1. **`changePhoto(step: Int)` 통합 (`MainActivity.kt`)**: 좌측 이전 사진 터치 영역(`changePhoto(-1)`)도 우측 다음/타이머(`changePhoto(1)`)와 동일한 `changePhoto` 로직을 공유하도록 개선. 이전 이동 시에도 추억 여행 필터, 다음 사진 프리패칭, 진행 바 위치 회전이 일관되게 적용됨.
 2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).

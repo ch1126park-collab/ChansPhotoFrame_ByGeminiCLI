@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -20,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -121,6 +123,11 @@ fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolea
         overlayPos == OverlayPosition.TOP_RIGHT -> Alignment.TopEnd
         else -> meta.detectedAlignment
     }
+    val glassModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.blur(12.dp)
+    } else {
+        Modifier
+    }
     Box(Modifier.fillMaxSize().systemBarsPadding().padding((32 * scale).toInt().dp)) {
         Surface(
             modifier = Modifier
@@ -131,9 +138,19 @@ fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolea
                 }
                 .animateContentSize()
                 .clickable { if (meta.latitude != null) onLocationClick() },
-            color = meta.themeColor, shape = RoundedCornerShape((12 * scale).toInt().dp)
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+            shadowElevation = 8.dp,
+            shape = RoundedCornerShape((12 * scale).toInt().dp)
         ) {
-            Column(Modifier.padding((16 * scale).toInt().dp).width(IntrinsicSize.Max)) {
+            Box(modifier = Modifier.width(IntrinsicSize.Max)) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(glassModifier)
+                        .background(meta.themeColor.copy(alpha = 0.55f))
+                )
+                Column(Modifier.padding((16 * scale).toInt().dp)) {
                 meta.ageInfo?.let { Text(it, color = Color(0xFFFFEB3B), fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold, softWrap = false) }
                 Text(meta.fileName, color = meta.textColor.copy(alpha = 0.6f), fontSize = (12 * scale).sp, softWrap = false)
                 Text("${meta.date} ${meta.time}", color = meta.textColor, fontSize = (16 * scale).sp, softWrap = false)
@@ -149,6 +166,7 @@ fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolea
                         Text("미세 ${it.pm10}", color = dustColor, fontSize = (12 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
+            }
             }
         }
     }

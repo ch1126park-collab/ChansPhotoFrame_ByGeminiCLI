@@ -333,6 +333,8 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     var currentPoolIndex by remember { mutableStateOf(-1) }
     val historyPhotos = remember { mutableStateListOf<SimplePhoto>() }
     val upcomingPhotos = remember { mutableStateListOf<SimplePhoto>() }
+    var stripBiasStep by remember { mutableStateOf(0) }
+    var stripBiasDir by remember { mutableStateOf(1) }
     var showUI by remember { mutableStateOf(false) }
     var showMap by remember { mutableStateOf(false) }
     var slideProgress by remember { mutableStateOf(0f) }
@@ -450,6 +452,10 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             progressAlignment = edges.random()
             isProgressVertical = progressAlignment == Alignment.CenterStart || progressAlignment == Alignment.CenterEnd
             progressOffset = Offset((-15..15).random().toFloat(), (-15..15).random().toFloat())
+
+            stripBiasStep += stripBiasDir
+            if (stripBiasStep >= 10) { stripBiasStep = 10; stripBiasDir = -1 }
+            else if (stripBiasStep <= 0) { stripBiasStep = 0; stripBiasDir = 1 }
         }
     }
 
@@ -724,41 +730,18 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         if (settings.isShowThumbnailStrip && !showUI && currentPhotoFile != null) {
             val currentSimple = photoPool.find { it.path == currentPhotoFile?.absolutePath }
             if (currentSimple != null) {
-                val stripItems = historyPhotos.map { it to "이전" } + listOf(currentSimple to "현재") + upcomingPhotos.map { it to "다음" }
+                val prevOne = historyPhotos.takeLast(1).map { it to "이전" }
+                val nextOne = upcomingPhotos.take(1).map { it to "다음" }
+                val stripItems = prevOne + listOf(currentSimple to "") + nextOne
                 TopThumbnailStrip(
                     items = stripItems,
-                    currentIndex = historyPhotos.size,
+                    currentIndex = prevOne.size,
+                    horizontalBias = stripBiasStep / 10f,
                     onSelect = { selected ->
-                        val curIdx = historyPhotos.size
+                        val curIdx = prevOne.size
                         val clickedIdx = stripItems.indexOfFirst { it.first.path == selected.path }
                         if (clickedIdx >= 0 && clickedIdx != curIdx) {
-                            val filtered = getFilteredPool()
-                            if (clickedIdx > curIdx) {
-                                val stepsToAdvance = clickedIdx - curIdx
-                                historyPhotos.add(currentSimple)
-                                repeat(stepsToAdvance - 1) {
-                                    if (upcomingPhotos.isNotEmpty()) historyPhotos.add(upcomingPhotos.removeAt(0))
-                                }
-                                if (upcomingPhotos.isNotEmpty()) upcomingPhotos.removeAt(0)
-                                while (historyPhotos.size > 3) historyPhotos.removeAt(0)
-                            } else {
-                                val stepsBack = curIdx - clickedIdx
-                                val removed = mutableListOf<SimplePhoto>()
-                                repeat(stepsBack) {
-                                    if (historyPhotos.isNotEmpty()) removed.add(0, historyPhotos.removeAt(historyPhotos.size - 1))
-                                }
-                                upcomingPhotos.add(0, currentSimple)
-                                for (i in removed.size - 1 downTo 1) {
-                                    upcomingPhotos.add(0, removed[i])
-                                }
-                                while (upcomingPhotos.size > 3) upcomingPhotos.removeAt(upcomingPhotos.size - 1)
-                            }
-                            currentPoolIndex = filtered.indexOfFirst { it.path == selected.path }.takeIf { it >= 0 } ?: 0
-                            refillUpcoming(filtered, currentPoolIndex)
-                            currentPhotoFile = File(selected.path)
-                            slideProgress = 0f
-                            scale = 1f
-                            offset = Offset.Zero
+                            changePhoto(if (clickedIdx > curIdx) 1 else -1)
                         }
                     },
                     modifier = Modifier.align(Alignment.TopCenter)

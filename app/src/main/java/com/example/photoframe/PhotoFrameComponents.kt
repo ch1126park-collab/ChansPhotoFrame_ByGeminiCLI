@@ -7,6 +7,8 @@ import android.provider.Settings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -280,17 +282,19 @@ fun MemoryBadge(isHighlight: Boolean, modifier: Modifier = Modifier) {
 fun TopThumbnailStrip(
     items: List<Pair<SimplePhoto, String>>,
     currentIndex: Int,
+    horizontalBias: Float = 0.5f,
     onSelect: (SimplePhoto) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     if (items.isEmpty()) return
+    val animatedBias by animateFloatAsState(targetValue = horizontalBias, animationSpec = tween(400), label = "StripBias")
     Box(
         modifier = modifier
             .fillMaxWidth()
             .systemBarsPadding()
             .padding(top = 8.dp, start = 12.dp, end = 12.dp),
-        contentAlignment = Alignment.Center
+        contentAlignment = androidx.compose.ui.BiasAlignment(animatedBias * 2f - 1f, 0f)
     ) {
         Surface(
             color = Color.Black.copy(alpha = 0.45f),
@@ -329,20 +333,22 @@ fun TopThumbnailStrip(
                                 modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(14.dp)
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.6f))
-                                .padding(vertical = 1.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (isCurrent) Color(0xFFFFD700) else Color.White.copy(alpha = 0.85f),
-                                fontSize = 9.sp,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
-                            )
+                        if (label.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(Color.Black.copy(alpha = 0.6f))
+                                    .padding(vertical = 1.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isCurrent) Color(0xFFFFD700) else Color.White.copy(alpha = 0.85f),
+                                    fontSize = 9.sp,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
                         }
                     }
                 }

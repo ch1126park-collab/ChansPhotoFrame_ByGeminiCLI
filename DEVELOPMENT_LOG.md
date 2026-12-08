@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 27단계: 번인 방지 상단 썸네일 스트립 (이전 1 · 현재 · 다음 1 & 10장 왕복 이동)
+1. **컴팩트 스트립 & '현재' 라벨 제거 (`PhotoFrameComponents.kt`, `MainActivity.kt`)**: 상단 썸네일을 이전 1개 · 현재(금색 테두리, 글자 없음) · 다음 1개로 축소.
+2. **번인 방지 좌우 왕복 이동**: `stripBiasStep` (`0..10`) 및 `BiasAlignment` + `animateFloatAsState`를 적용해 사진이 바뀔 때마다 상단 스트립이 왼쪽 끝 ↔ 오른쪽 끝 사이를 10장 주기로 부드럽게 왕복 이동.
+3. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 26단계: 드래그 중 슬라이드쇼 타이머 일시정지
 1. **드래그 중 타이머 정지 (`MainActivity.kt`)**: `effectivePaused = isPaused || isLongPressing || isSwiping`으로 변경해 사용자가 좌우 드래그하는 동안 슬라이드쇼 타이머가 만료되어 강제로 다음 사진으로 넘어가지 않도록 수정.
 2. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).

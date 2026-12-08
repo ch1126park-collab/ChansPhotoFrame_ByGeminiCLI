@@ -467,7 +467,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                 val savedOffset = if (photoInPool != null && photoInPool.ox != -1f) Offset(photoInPool.ox, photoInPool.oy) else Offset(-1f, -1f)
                 var align = Alignment.BottomStart; var tColor = Color.Black.copy(alpha = 0.6f); var txtColor = Color.White
                 try {
-                    val req = ImageRequest.Builder(context).data(f).size(500).build()
+                    val req = ImageRequest.Builder(context).data(f).size(500).allowHardware(false).build()
                     val r = imageLoader.execute(req)
                     if (r is SuccessResult) {
                         val bmp = r.drawable.toBitmap()

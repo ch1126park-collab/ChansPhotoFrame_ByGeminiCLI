@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 28단계: 정보창 왼쪽 아래 고정 버그(`HARDWARE` 비트맵 예외) 수정
+1. **`allowHardware(false)` 적용 (`MainActivity.kt`)**: Coil이 기본으로 디코딩하는 `HARDWARE` 비트맵에서 `bmp.getPixel()` 호출 시 예외가 발생해 정보창이 항상 `BottomStart`(왼쪽 아래)로 폴백되던 버그를 수정. 이제 피사체를 피한 가장 어두운 코너로 정상 배치됨.
+2. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 27단계: 번인 방지 상단 썸네일 스트립 (이전 1 · 현재 · 다음 1 & 10장 왕복 이동)
 1. **컴팩트 스트립 & '현재' 라벨 제거 (`PhotoFrameComponents.kt`, `MainActivity.kt`)**: 상단 썸네일을 이전 1개 · 현재(금색 테두리, 글자 없음) · 다음 1개로 축소.
 2. **번인 방지 좌우 왕복 이동**: `stripBiasStep` (`0..10`) 및 `BiasAlignment` + `animateFloatAsState`를 적용해 사진이 바뀔 때마다 상단 스트립이 왼쪽 끝 ↔ 오른쪽 끝 사이를 10장 주기로 부드럽게 왕복 이동.

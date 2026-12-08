@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 4단계: 모듈 분리 (`PhotoRepository.kt`) 및 `MediaStore` 기반 스캔 전환
+1. **데이터/비즈니스 로직 분리 (`PhotoRepository.kt`)**: `PhotoDbHelper`, 데이터 모델(`SimplePhoto`, `PhotoMetadata`, `WeatherInfo`, `AppSettings` 등), `WeatherService`, `PhotoRepository`, `PhotoMetadataExtractor`를 `MainActivity.kt`에서 분리.
+2. **`MediaStore` 기반 스캔 전환**: `MediaStore.Images.Media.EXTERNAL_CONTENT_URI` 쿼리를 우선 사용하고, 결과가 없을 때만 기존 `File` 기반 폴더 스캔으로 폴백하도록 개선해 Android 11+ Scoped Storage 호환성 확보.
+3. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 3단계: 조건 만족 시 자동 실행 및 락스크린 자동 해제
 1. **`AutoStartService` & `BootReceiver` 구현** (`AutoStartService.kt`): Foreground Service(`specialUse`)로 충전 상태, 가속도 센서(`!isFlat`), 취침 시간(`!in 1..5`)을 상시 감시하고, 조건 만족 시 `WakeLock`으로 Sleep 상태를 깨워 `MainActivity`를 자동 실행. 재부팅 시에도 설정이 켜져 있으면 자동 시작.
 2. **락스크린 자동 해제 (`MainActivity.kt`)**: `setShowWhenLocked(true)`, `setTurnScreenOn(true)` 및 `KeyguardManager.requestDismissKeyguard()`를 적용해 보안 잠금이 없는 락스크린을 자동 해제하고 진입.

@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 10단계: 동영상 음소거 설정 및 `ImageLoaderFactory` 마이그레이션
+1. **동영상 음소거 설정 (`PhotoRepository.kt`, `PhotoFrameComponents.kt`, `MainActivity.kt`)**: `AppSettings.isVideoMuted`(기본값 `true`) 및 `SettingsDialog` 체크박스(`동영상 음소거`)를 추가해 `VideoView` 재생 시 소리 On/Off 제어 가능.
+2. **`ImageLoaderFactory` 적용 (`MainActivity.kt`, `AndroidManifest.xml`)**: `PhotoFrameApplication`을 추가해 싱글톤 `ImageLoader`를 제공하고, deprecated된 `LocalImageLoader` 경고를 제거.
+3. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 9단계: 동영상 파일 지원 (`MP4`, `MOV`, `MKV`)
 1. **동영상 스캔 및 DB v6 마이그레이션 (`PhotoRepository.kt`, `AndroidManifest.xml`)**: `READ_MEDIA_VIDEO` 권한 및 `MediaStore.Video` 쿼리 추가, `MediaMetadataRetriever`로 동영상 해상도/회전 추출 및 `is_video` 컬럼 저장.
 2. **동영상 재생 (`MainActivity.kt`)**: `VideoView`를 통해 무음 자동 재생하며, 재생 완료 시(`setOnCompletionListener`) 자동으로 다음 미디어로 전환. 동영상 재생 중에는 슬라이드쇼 타이머가 강제 전환하지 않도록 처리.

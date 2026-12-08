@@ -1,6 +1,7 @@
 package com.example.photoframe
 
 import android.Manifest
+import android.app.Application
 import android.app.KeyguardManager
 import android.content.*
 import android.content.pm.PackageManager
@@ -79,8 +80,10 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import coil.ImageLoader
+import coil.ImageLoaderFactory
 import coil.compose.AsyncImage
 import coil.disk.DiskCache
+import coil.imageLoader
 import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -104,6 +107,15 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
+class PhotoFrameApplication : Application(), ImageLoaderFactory {
+    override fun newImageLoader(): ImageLoader {
+        return ImageLoader.Builder(this)
+            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.25).build() }
+            .diskCache { DiskCache.Builder().directory(this.cacheDir.resolve("image_cache")).maxSizeBytes(512L * 1024 * 1024).build() }
+            .build()
+    }
+}
+
 class MainActivity : ComponentActivity(), SensorEventListener {
     private lateinit var prefs: SharedPreferences
     private val JAE_HYUN_BIRTH_CAL = Calendar.getInstance().apply { set(2017, Calendar.DECEMBER, 11) }
@@ -115,11 +127,6 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private var weatherInfo by mutableStateOf<WeatherInfo?>(null)
     private var isPersonPresent by mutableStateOf(true)
     private var cameraExecutor: ExecutorService? = null
-
-    val customImageLoader by lazy {
-        ImageLoader.Builder(this).memoryCache { MemoryCache.Builder(this).maxSizePercent(0.25).build() }
-            .diskCache { DiskCache.Builder().directory(this.cacheDir.resolve("image_cache")).maxSizeBytes(512L * 1024 * 1024).build() }.build()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -150,23 +157,22 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         }
 
         setContent {
-            CompositionLocalProvider(coil.compose.LocalImageLoader provides customImageLoader) {
-                MaterialTheme(colorScheme = darkColorScheme()) {
-                    LaunchedEffect(Unit) { while (true) { isSleepTime = checkIsSleepTime(); updateSystemKeepScreenOn(); delay(60000L) } }
-                    val initialSettings = remember { AppSettings(
-                        prefs.getBoolean("is_shuffle", true),
-                        prefs.getInt("duration_seconds", 10),
-                        prefs.getBoolean("is_highlight", false),
-                        OverlayPosition.valueOf(prefs.getString("overlay_pos", "AUTO") ?: "AUTO"),
-                        prefs.getBoolean("is_auto_night", true),
-                        prefs.getBoolean("is_large_overlay", true),
-                        prefs.getBoolean("is_presence_mode", false),
-                        prefs.getBoolean("is_auto_start", false)
-                    ) }
-                    LaunchedEffect(initialSettings.isPresenceDetectionMode) { if (initialSettings.isPresenceDetectionMode) startPresenceDetection(this@MainActivity) }
-                    LaunchedEffect(initialSettings.isAutoStartEnabled) { if (initialSettings.isAutoStartEnabled) AutoStartService.start(this@MainActivity) }
-                    PhotoFrameScreen(initialSettings, JAE_HYUN_BIRTH_CAL, ::saveSettings, customImageLoader, isSleepTime, isCharging, isFlat, currentLux, weatherInfo, isPersonPresent)
-                }
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                LaunchedEffect(Unit) { while (true) { isSleepTime = checkIsSleepTime(); updateSystemKeepScreenOn(); delay(60000L) } }
+                val initialSettings = remember { AppSettings(
+                    prefs.getBoolean("is_shuffle", true),
+                    prefs.getInt("duration_seconds", 10),
+                    prefs.getBoolean("is_highlight", false),
+                    OverlayPosition.valueOf(prefs.getString("overlay_pos", "AUTO") ?: "AUTO"),
+                    prefs.getBoolean("is_auto_night", true),
+                    prefs.getBoolean("is_large_overlay", true),
+                    prefs.getBoolean("is_presence_mode", false),
+                    prefs.getBoolean("is_auto_start", false),
+                    prefs.getBoolean("is_video_muted", true)
+                ) }
+                LaunchedEffect(initialSettings.isPresenceDetectionMode) { if (initialSettings.isPresenceDetectionMode) startPresenceDetection(this@MainActivity) }
+                LaunchedEffect(initialSettings.isAutoStartEnabled) { if (initialSettings.isAutoStartEnabled) AutoStartService.start(this@MainActivity) }
+                PhotoFrameScreen(initialSettings, JAE_HYUN_BIRTH_CAL, ::saveSettings, applicationContext.imageLoader, isSleepTime, isCharging, isFlat, currentLux, weatherInfo, isPersonPresent)
             }
         }
     }
@@ -262,6 +268,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             putBoolean("is_large_overlay", s.isLargeOverlay)
             putBoolean("is_presence_mode", s.isPresenceDetectionMode)
             putBoolean("is_auto_start", s.isAutoStartEnabled)
+            putBoolean("is_video_muted", s.isVideoMuted)
             apply() 
         } 
         if (s.isPresenceDetectionMode) startPresenceDetection(this) else stopPresenceDetection(this)
@@ -449,7 +456,8 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                                     VideoView(ctx).apply {
                                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                                         setOnPreparedListener { mp ->
-                                            mp.setVolume(0f, 0f)
+                                            val vol = if (settings.isVideoMuted) 0f else 1f
+                                            mp.setVolume(vol, vol)
                                             mp.isLooping = false
                                             start()
                                         }

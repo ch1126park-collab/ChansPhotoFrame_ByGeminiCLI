@@ -97,7 +97,8 @@ data class AppSettings(
     val isAutoNightMode: Boolean = true,
     val isLargeOverlay: Boolean = true,
     val isPresenceDetectionMode: Boolean = false,
-    val isAutoStartEnabled: Boolean = false
+    val isAutoStartEnabled: Boolean = false,
+    val isVideoMuted: Boolean = true
 )
 
 object WeatherService {

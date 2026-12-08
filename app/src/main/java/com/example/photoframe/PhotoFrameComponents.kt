@@ -83,6 +83,7 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
                     })
                     Text("조건 만족 시 자동 실행 (충전·거치 시)")
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isVideoMuted, { onC(s.copy(isVideoMuted = it)) }); Text("동영상 음소거") }
                 Spacer(Modifier.height(16.dp))
                 Text("정보창 위치 (Smart Placement)")
                 Row(Modifier.selectableGroup()) {

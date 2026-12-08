@@ -683,6 +683,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                 weather = weather,
                 isLarge = settings.isLargeOverlay,
                 overlayPos = settings.overlayPos,
+                isTopStripVisible = settings.isShowThumbnailStrip && !showUI,
                 onLocationClick = { showMap = true },
                 onDragFinished = { off -> currentPhotoFile?.let { saveOverlayPosition(it.absolutePath, off) } }
             )

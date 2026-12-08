@@ -174,7 +174,7 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
 }
 
 @Composable
-fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolean, overlayPos: OverlayPosition, onLocationClick: () -> Unit, onDragFinished: (Offset) -> Unit) {
+fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolean, overlayPos: OverlayPosition, isTopStripVisible: Boolean = false, onLocationClick: () -> Unit, onDragFinished: (Offset) -> Unit) {
     val scale = if (isLarge) 1.5f else 1.0f
     var dragOffset by remember(meta.fileName) { mutableStateOf(if (meta.manualOffset.x != -1f) meta.manualOffset else Offset.Zero) }
     val resolvedAlignment = when {
@@ -190,7 +190,10 @@ fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolea
     } else {
         Modifier
     }
-    Box(Modifier.fillMaxSize().systemBarsPadding().padding((32 * scale).toInt().dp)) {
+    val isTopAligned = (resolvedAlignment == Alignment.TopStart || resolvedAlignment == Alignment.TopEnd) && meta.manualOffset.x == -1f
+    val basePad = (32 * scale).toInt().dp
+    val topPad = if (isTopStripVisible && isTopAligned) 96.dp else basePad
+    Box(Modifier.fillMaxSize().systemBarsPadding().padding(start = basePad, end = basePad, bottom = basePad, top = topPad)) {
         Surface(
             modifier = Modifier
                 .align(resolvedAlignment)

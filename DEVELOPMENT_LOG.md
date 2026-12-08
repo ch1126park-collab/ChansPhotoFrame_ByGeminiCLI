@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 29단계: 상단 썸네일 스트립과 정보창 겹침 방지
+1. **상단 여백 조정 (`PhotoFrameComponents.kt`, `MainActivity.kt`)**: `TopThumbnailStrip`이 표시 중이고 정보창이 상단(`TopStart` / `TopEnd`)에 배치될 때 상단 패딩을 `96.dp`로 적용해 두 UI가 겹치지 않도록 개선.
+2. **에뮬레이터 검증 & 태블릿 설치**: `.\gradlew.bat assembleDebug --offline` 성공, `emulator-5554` 확인 후 `HA1W2BQF` 태블릿 설치·실행 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 28단계: 정보창 왼쪽 아래 고정 버그(`HARDWARE` 비트맵 예외) 수정
 1. **`allowHardware(false)` 적용 (`MainActivity.kt`)**: Coil이 기본으로 디코딩하는 `HARDWARE` 비트맵에서 `bmp.getPixel()` 호출 시 예외가 발생해 정보창이 항상 `BottomStart`(왼쪽 아래)로 폴백되던 버그를 수정. 이제 피사체를 피한 가장 어두운 코너로 정상 배치됨.
 2. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).

@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 32단계: 동영상 재생 위치 탐색 시크바 추가
+1. **동영상 탐색 시크바 (`MainActivity.kt`)**: 동영상 재생 중 화면을 탭해 `showUI`가 켜졌을 때 하단에 `Slider` 및 현재/총 시간(`mm:ss`)을 표시하고, `activeVideoView?.seekTo(...)`로 즉시 구간 이동이 가능하도록 구현.
+2. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 31단계: 스와이프 전환 시 `EnterTransition.None` 보장
 1. **전환 효과 완전 제거 (`MainActivity.kt`)**: `AnimatedContent`의 `transitionSpec`에서 `isSwiping || lastTransitionWasSwipe`를 함께 확인해 스와이프 전환 직후 기존 슬라이드/페이드/회전 효과가 개입하지 않고 줌인만 적용되도록 보완.
 2. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).

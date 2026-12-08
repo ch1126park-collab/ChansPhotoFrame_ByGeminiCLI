@@ -779,6 +779,31 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, null, tint = Color.White) }
                 }
             }
+            if (isCurrentVideo) {
+                val durMs = (activeVideoView?.duration ?: 0).coerceAtLeast(1)
+                val posMs = (slideProgress * durMs).toInt().coerceIn(0, durMs)
+                val fmtTime: (Int) -> String = { ms -> val s = ms / 1000; "%d:%02d".format(s / 60, s % 60) }
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp).fillMaxWidth(),
+                    color = Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmtTime(posMs), color = Color.White, fontSize = 12.sp)
+                        Slider(
+                            value = posMs.toFloat(),
+                            onValueChange = { newVal ->
+                                activeVideoView?.seekTo(newVal.toInt())
+                                slideProgress = (newVal / durMs.toFloat()).coerceIn(0f, 1f)
+                            },
+                            valueRange = 0f..durMs.toFloat(),
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                            colors = SliderDefaults.colors(thumbColor = Color(0xFFFFD700), activeTrackColor = Color(0xFFFFD700))
+                        )
+                        Text(fmtTime(durMs), color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                    }
+                }
+            }
         }
     }
 }

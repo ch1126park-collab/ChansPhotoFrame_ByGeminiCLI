@@ -515,11 +515,13 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     }
     LaunchedEffect(showUI) { if (showUI) { delay(3000L); showUI = false } }
 
+    val currentScale by rememberUpdatedState(scale)
+    val currentEffectivePaused by rememberUpdatedState(effectivePaused)
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(scale, effectivePaused) {
+                .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startTime = System.currentTimeMillis()
@@ -539,7 +541,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                                 }
                                 val dx = change.position.x - change.previousPosition.x
                                 totalDx += dx
-                                if (!dragged && scale == 1f && !effectivePaused && abs(totalDx) > touchSlop) {
+                                if (!dragged && currentScale == 1f && !isPaused && abs(totalDx) > touchSlop) {
                                     dragged = true
                                     isSwiping = true
                                     isLongPressing = false

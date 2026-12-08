@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 23단계: `pointerInput` 터치 먹통 버그 수정 및 에뮬레이터 선검증
+1. **`pointerInput` 재시작 버그 수정 (`MainActivity.kt`)**: `pointerInput(scale, effectivePaused)`가 터치 직후 `isLongPressing = true`로 인해 코루틴이 취소·재시작되던 문제를 `pointerInput(Unit)` + `rememberUpdatedState`로 해결.
+2. **에뮬레이터(`Tablet_P11`) 선검증 후 태블릿 설치**: `emulator-5554`에서 설치, 탭, 좌우 스와이프 및 `logcat` 오류 0건을 먼저 확인한 뒤 `HA1W2BQF` 태블릿에 설치 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 22단계: 통합 제스처 처리(`awaitEachGesture`)로 스와이프 안정화
 1. **단일 제스처 루프 통합 (`MainActivity.kt`)**: 분리되어 있던 `detectTapGestures`와 `detectHorizontalDragGestures`를 `awaitEachGesture` 단일 블록으로 통합. `touchSlop` 초과 시 즉시 가로 스와이프 모드로 진입해 터치 가로채기 없이 부드럽게 동작하도록 개선.
 2. **빌드 & 실기기 설치**: `.\gradlew.bat assembleDebug --offline` 성공 및 태블릿(`HA1W2BQF`) 재설치 확인 (로컬 Git 커밋만 수행).

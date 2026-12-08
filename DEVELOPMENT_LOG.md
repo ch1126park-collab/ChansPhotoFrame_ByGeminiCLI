@@ -3,6 +3,12 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 3단계: 조건 만족 시 자동 실행 및 락스크린 자동 해제
+1. **`AutoStartService` & `BootReceiver` 구현** (`AutoStartService.kt`): Foreground Service(`specialUse`)로 충전 상태, 가속도 센서(`!isFlat`), 취침 시간(`!in 1..5`)을 상시 감시하고, 조건 만족 시 `WakeLock`으로 Sleep 상태를 깨워 `MainActivity`를 자동 실행. 재부팅 시에도 설정이 켜져 있으면 자동 시작.
+2. **락스크린 자동 해제 (`MainActivity.kt`)**: `setShowWhenLocked(true)`, `setTurnScreenOn(true)` 및 `KeyguardManager.requestDismissKeyguard()`를 적용해 보안 잠금이 없는 락스크린을 자동 해제하고 진입.
+3. **설정 UI 연동**: `SettingsDialog`에 `조건 만족 시 자동 실행 (충전·거치 시)` 옵션 추가 및 `SYSTEM_ALERT_WINDOW` 권한 안내 연동.
+4. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 2단계: 어두운 영역 우선 배치 고도화
 1. **휘도 기반 스마트 코너 선택 (`selectSmartCorner`, `calculateRegionLuminance`)**: `AUTO` 모드에서 4개 코너(가로 35%, 세로 25% 영역)의 픽셀 평균 휘도를 샘플링(step 6)하여 계산.
 2. **피사체 회피 + 가독성 + 번인 방지**: ML Kit 피사체와 겹치지 않는 코너를 우선 후보로 두고, 그중 가장 어두운 코너를 선택하며 동률 시 직전 코너와 다른 위치를 우선 선택하도록 개선.

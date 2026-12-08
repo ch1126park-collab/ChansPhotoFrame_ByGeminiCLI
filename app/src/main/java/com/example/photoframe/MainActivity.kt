@@ -1,6 +1,7 @@
 package com.example.photoframe
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.*
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -19,6 +20,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.Settings
 import android.util.Log
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -134,7 +136,7 @@ data class PhotoMetadata(
     val manualOffset: Offset = Offset(-1f, -1f)
 )
 
-data class AppSettings(val isShuffle: Boolean = true, val durationSeconds: Int = 10, val isHighlightMode: Boolean = false, val overlayPos: OverlayPosition = OverlayPosition.AUTO, val isAutoNightMode: Boolean = true, val isLargeOverlay: Boolean = true, val isPresenceDetectionMode: Boolean = false)
+data class AppSettings(val isShuffle: Boolean = true, val durationSeconds: Int = 10, val isHighlightMode: Boolean = false, val overlayPos: OverlayPosition = OverlayPosition.AUTO, val isAutoNightMode: Boolean = true, val isLargeOverlay: Boolean = true, val isPresenceDetectionMode: Boolean = false, val isAutoStartEnabled: Boolean = false)
 
 class MainActivity : ComponentActivity(), SensorEventListener {
     private lateinit var prefs: SharedPreferences
@@ -155,6 +157,16 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.requestDismissKeyguard(this, null)
+        }
         prefs = getSharedPreferences("photo_frame_settings", Context.MODE_PRIVATE)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
@@ -179,9 +191,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                         OverlayPosition.valueOf(prefs.getString("overlay_pos", "AUTO") ?: "AUTO"),
                         prefs.getBoolean("is_auto_night", true),
                         prefs.getBoolean("is_large_overlay", true),
-                        prefs.getBoolean("is_presence_mode", false)
+                        prefs.getBoolean("is_presence_mode", false),
+                        prefs.getBoolean("is_auto_start", false)
                     ) }
                     LaunchedEffect(initialSettings.isPresenceDetectionMode) { if (initialSettings.isPresenceDetectionMode) startPresenceDetection(this@MainActivity) }
+                    LaunchedEffect(initialSettings.isAutoStartEnabled) { if (initialSettings.isAutoStartEnabled) AutoStartService.start(this@MainActivity) }
                     PhotoFrameScreen(initialSettings, JAE_HYUN_BIRTH_CAL, ::saveSettings, customImageLoader, isSleepTime, isCharging, isFlat, currentLux, weatherInfo, isPersonPresent)
                 }
             }
@@ -269,10 +283,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
     override fun onResume() { 
         super.onResume()
+        AutoStartService.isMainActivityForeground = true
         sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.also { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
         sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT)?.also { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
     }
-    override fun onPause() { super.onPause(); sensorManager?.unregisterListener(this) }
+    override fun onPause() { super.onPause(); AutoStartService.isMainActivityForeground = false; sensorManager?.unregisterListener(this) }
     override fun onDestroy() { super.onDestroy(); unregisterReceiver(powerReceiver) }
     override fun onSensorChanged(event: SensorEvent?) { 
         when (event?.sensor?.type) {
@@ -292,9 +307,11 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             putBoolean("is_auto_night", s.isAutoNightMode)
             putBoolean("is_large_overlay", s.isLargeOverlay)
             putBoolean("is_presence_mode", s.isPresenceDetectionMode)
+            putBoolean("is_auto_start", s.isAutoStartEnabled)
             apply() 
         } 
         if (s.isPresenceDetectionMode) startPresenceDetection(this) else stopPresenceDetection(this)
+        if (s.isAutoStartEnabled) AutoStartService.start(this) else AutoStartService.stop(this)
     }
 }
 
@@ -588,6 +605,16 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isAutoNightMode, { onC(s.copy(isAutoNightMode = it)) }); Text("지능형 야간 모드 (조도 센서)") }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isLargeOverlay, { onC(s.copy(isLargeOverlay = it)) }); Text("정보창 크게 보기 (크게 보기 모드)") }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isPresenceDetectionMode, { onC(s.copy(isPresenceDetectionMode = it)) }); Text("스마트 에너지 절약 (사람 감지 시에만 켬)") }
+                val context = LocalContext.current
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(s.isAutoStartEnabled, { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                        }
+                        onC(s.copy(isAutoStartEnabled = enabled))
+                    })
+                    Text("조건 만족 시 자동 실행 (충전·거치 시)")
+                }
                 Spacer(Modifier.height(16.dp)); Text("정보창 위치 (Smart Placement)")
                 Row(Modifier.selectableGroup()) {
                     listOf(OverlayPosition.AUTO, OverlayPosition.BOTTOM_LEFT, OverlayPosition.BOTTOM_RIGHT).forEach { pos ->

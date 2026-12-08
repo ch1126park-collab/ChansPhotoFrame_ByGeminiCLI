@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 25단계: 이전 사진 스와이프 시 현재 사진 재출현 버그 수정
+1. **`changePhoto(-1)` 큐 처리 수정 (`MainActivity.kt`)**: 이전 사진으로 이동(`step < 0`)할 때 현재 사진을 `historyPhotos`에 잘못 추가하고 바로 다시 꺼내던 버그를 수정. `step < 0`일 때는 현재 사진을 `upcomingPhotos` 앞쪽으로 옮기고 `historyPhotos`에서 진짜 이전 사진을 꺼내도록 변경.
+2. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 24단계: 스와이프 전환 깜빡임 제거 및 TB371FC(2944×1840) 에뮬레이터 검증
 1. **스와이프 전환 깜빡임 제거 (`MainActivity.kt`)**: 스와이프 직후 `LaunchedEffect(currentPhotoFile)`의 Ken Burns 애니메이션이 `1.0f`에서 부드럽게 시작하도록 고정(`startPattern = 0`)하고 `crossfade(false)`를 적용해 재로드 깜빡임을 제거.
 2. **TB371FC 해상도(`2944×1840`, 280 dpi) 에뮬레이터 선검증 후 태블릿 설치**: `emulator-5554`에서 스와이프 및 `logcat` 오류 0건을 확인한 뒤 `HA1W2BQF` 태블릿에 설치 완료 (로컬 Git 커밋만 수행).

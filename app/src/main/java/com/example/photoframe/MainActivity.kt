@@ -418,21 +418,22 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     val changePhoto: (Int) -> Unit = { step ->
         val filtered = getFilteredPool()
         if (filtered.isNotEmpty()) {
-            currentPhotoFile?.let { curFile ->
-                filtered.find { it.path == curFile.absolutePath }?.let { curPhoto ->
-                    if (historyPhotos.lastOrNull()?.path != curPhoto.path) {
-                        historyPhotos.add(curPhoto)
-                        if (historyPhotos.size > 3) historyPhotos.removeAt(0)
-                    }
-                }
-            }
+            val curPhoto = currentPhotoFile?.let { curFile -> filtered.find { it.path == curFile.absolutePath } }
             val nextPhoto = if (step < 0) {
+                if (curPhoto != null) {
+                    upcomingPhotos.add(0, curPhoto)
+                    while (upcomingPhotos.size > 3) upcomingPhotos.removeAt(upcomingPhotos.size - 1)
+                }
                 if (historyPhotos.isNotEmpty()) historyPhotos.removeAt(historyPhotos.size - 1)
                 else {
                     currentPoolIndex = if (currentPoolIndex <= 0) filtered.size - 1 else currentPoolIndex - 1
                     filtered[currentPoolIndex]
                 }
             } else {
+                if (curPhoto != null && historyPhotos.lastOrNull()?.path != curPhoto.path) {
+                    historyPhotos.add(curPhoto)
+                    if (historyPhotos.size > 3) historyPhotos.removeAt(0)
+                }
                 if (upcomingPhotos.isNotEmpty()) upcomingPhotos.removeAt(0)
                 else {
                     val idx = if (settings.isShuffle) filtered.indices.random() else (currentPoolIndex + 1) % filtered.size

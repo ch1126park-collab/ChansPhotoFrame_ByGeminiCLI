@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 14단계: 폴더 그리드 자동 스크롤
+1. **현재 항목 위치로 자동 스크롤 (`PhotoFrameComponents.kt`)**: `FolderGalleryDialog`에서 `rememberLazyGridState()`와 `LaunchedEffect(currentIndex)`를 사용해 다이얼로그가 열릴 때 현재 재생 중인 사진/동영상 위치로 자동 스크롤되도록 개선.
+2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 13단계: 폴더 그리드 현재 항목 강조 표시
 1. **현재 미디어 강조 (`PhotoFrameComponents.kt`, `MainActivity.kt`)**: `FolderGalleryDialog`에 `currentPath`를 전달하여 현재 재생 중인 사진/동영상 썸네일에 금색(`#FFD700`) 3.dp 테두리와 좌측 상단 `현재` 배지를 표시.
 2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).

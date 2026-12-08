@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -256,7 +257,13 @@ fun FolderGalleryDialog(
                         Icon(Icons.Default.Close, contentDescription = "닫기", tint = Color.White)
                     }
                 }
+                val gridState = rememberLazyGridState()
+                val currentIndex = remember(photos, currentPath) { photos.indexOfFirst { it.path == currentPath } }
+                LaunchedEffect(currentIndex) {
+                    if (currentIndex >= 0) gridState.scrollToItem(currentIndex)
+                }
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Adaptive(140.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),

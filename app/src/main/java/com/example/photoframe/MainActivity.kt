@@ -518,19 +518,23 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                         if (System.currentTimeMillis() - pTime > 500 && scale == 1f) { showMemoryDialog = true } } },
                 onTap = { showUI = !showUI }
             )
-        }.pointerInput(scale) {
-            if (scale == 1f) {
+        }.pointerInput(scale, effectivePaused) {
+            if (scale == 1f && !effectivePaused) {
                 var totalDrag = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { totalDrag = 0f },
-                    onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                    onDragCancel = { totalDrag = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        totalDrag += dragAmount
+                    },
                     onDragEnd = {
-                        if (totalDrag > 80f) changePhoto(-1)
-                        else if (totalDrag < -80f) changePhoto(1)
+                        if (totalDrag < -50f) changePhoto(1)
+                        else if (totalDrag > 50f) changePhoto(-1)
                     }
                 )
             }
-        }.transformable(state = transformState)) {
+        }.transformable(state = transformState, enabled = effectivePaused || scale > 1f)) {
             AnimatedContent(targetState = currentPhotoFile, transitionSpec = { getTransitionSpec(transitionType) }, label = "PhotoTransition", modifier = Modifier.scale(relatedEffectScale)) { file ->
                 Box(Modifier.fillMaxSize()) {
                     if (file != null) {

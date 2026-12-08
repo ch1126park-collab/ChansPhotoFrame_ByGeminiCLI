@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 19단계: 좌우 스와이프 제스처 충돌 해결
+1. **스와이프 제스처 개선 (`MainActivity.kt`)**: `transformable`을 `effectivePaused || scale > 1f`일 때만 활성화해 일반 재생 중 한 손가락 가로 스와이프 이벤트를 가로채지 않도록 수정. 임계값 `50f` 기준으로 왼쪽 드래그 시 다음 사진(`changePhoto(1)`), 오른쪽 드래그 시 이전 사진(`changePhoto(-1)`)이 즉시 전환됨.
+2. **빌드 & 실기기 설치**: `.\gradlew.bat assembleDebug --offline` 성공 및 태블릿(`HA1W2BQF`) 재설치 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 18단계: 썸네일 스트립 큐 Shift 수정 및 좌우 스와이프 제스처 추가
 1. **썸네일 스트립 큐 Shift 수정 (`MainActivity.kt`)**: 상단 썸네일 스트립에서 N번째 이전/다음 사진을 탭했을 때 `historyPhotos`와 `upcomingPhotos`가 선택 위치에 맞춰 함께 Shift되고 `refillUpcoming`으로 다음 3장이 갱신되도록 수정.
 2. **좌우 스와이프(드래그) 이전/다음 이동 (`MainActivity.kt`)**: 확대 상태가 아닐 때(`scale == 1f`) `detectHorizontalDragGestures`로 오른쪽 스와이프(`> 80f`) 시 이전 사진, 왼쪽 스와이프(`< -80f`) 시 다음 사진으로 전환되도록 구현.

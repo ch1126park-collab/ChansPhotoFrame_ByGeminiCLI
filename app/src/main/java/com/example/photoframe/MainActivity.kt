@@ -350,7 +350,8 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     val effectivePaused = isPaused || isLongPressing
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    var swipeOffsetX by remember { mutableStateOf(0f) }
+    val swipeOffsetX = remember { Animatable(0f) }
+    var isSwiping by remember { mutableStateOf(false) }
     val transformState = rememberTransformableState { z, o, _ ->
         val nextScale = scale * z
         if (nextScale < 0.8f) {
@@ -513,51 +514,97 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     LaunchedEffect(showUI) { if (showUI) { delay(3000L); showUI = false } }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Box(modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTapGestures(
-                onPress = { val pTime = System.currentTimeMillis(); isLongPressing = true; try { awaitRelease() } finally { isLongPressing = false
-                        if (System.currentTimeMillis() - pTime > 500 && scale == 1f) { showMemoryDialog = true } } },
-                onTap = { showUI = !showUI }
-            )
-        }.pointerInput(scale, effectivePaused) {
-            if (scale == 1f && !effectivePaused) {
-                detectHorizontalDragGestures(
-                    onDragStart = { swipeOffsetX = 0f },
-                    onDragCancel = { swipeOffsetX = 0f },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        swipeOffsetX += dragAmount
-                    },
-                    onDragEnd = {
-                        if (swipeOffsetX < -120f) changePhoto(1)
-                        else if (swipeOffsetX > 120f) changePhoto(-1)
-                        swipeOffsetX = 0f
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(scale, effectivePaused) {
+                    if (scale == 1f && !effectivePaused) {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                isSwiping = true
+                                scope.launch { swipeOffsetX.snapTo(0f) }
+                            },
+                            onDragCancel = {
+                                isSwiping = false
+                                scope.launch { swipeOffsetX.animateTo(0f, tween(200)) }
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                scope.launch { swipeOffsetX.snapTo(swipeOffsetX.value + dragAmount) }
+                            },
+                            onDragEnd = {
+                                val threshold = size.width / 4f
+                                val current = swipeOffsetX.value
+                                val w = size.width.toFloat()
+                                scope.launch {
+                                    if (current < -threshold) {
+                                        swipeOffsetX.animateTo(-w, tween(220))
+                                        changePhoto(1)
+                                        swipeOffsetX.snapTo(0f)
+                                    } else if (current > threshold) {
+                                        swipeOffsetX.animateTo(w, tween(220))
+                                        changePhoto(-1)
+                                        swipeOffsetX.snapTo(0f)
+                                    } else {
+                                        swipeOffsetX.animateTo(0f, tween(200))
+                                    }
+                                    isSwiping = false
+                                }
+                            }
+                        )
                     }
-                )
-            }
-        }.transformable(state = transformState, enabled = effectivePaused || scale > 1f)) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val widthPx = constraints.maxWidth.toFloat()
-                if (swipeOffsetX < 0f) {
+                }
+                .transformable(state = transformState, enabled = effectivePaused || scale > 1f)
+        ) {
+            val widthPx = constraints.maxWidth.toFloat()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                val pTime = System.currentTimeMillis()
+                                isLongPressing = true
+                                try { awaitRelease() } finally {
+                                    isLongPressing = false
+                                    if (!isSwiping && System.currentTimeMillis() - pTime > 500 && scale == 1f) {
+                                        showMemoryDialog = true
+                                    }
+                                }
+                            },
+                            onTap = { if (!isSwiping) showUI = !showUI }
+                        )
+                    }
+            ) {
+                val sx = swipeOffsetX.value
+                if (sx < 0f) {
                     upcomingPhotos.firstOrNull()?.let { nextPhoto ->
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current).data(File(nextPhoto.path)).memoryCacheKey(nextPhoto.path).build(),
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize().graphicsLayer { translationX = widthPx + swipeOffsetX },
+                            modifier = Modifier.fillMaxSize().graphicsLayer { translationX = widthPx + sx },
                             contentScale = ContentScale.Fit
                         )
                     }
-                } else if (swipeOffsetX > 0f) {
+                } else if (sx > 0f) {
                     historyPhotos.lastOrNull()?.let { prevPhoto ->
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current).data(File(prevPhoto.path)).memoryCacheKey(prevPhoto.path).build(),
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize().graphicsLayer { translationX = -widthPx + swipeOffsetX },
+                            modifier = Modifier.fillMaxSize().graphicsLayer { translationX = -widthPx + sx },
                             contentScale = ContentScale.Fit
                         )
                     }
                 }
-                AnimatedContent(targetState = currentPhotoFile, transitionSpec = { getTransitionSpec(transitionType) }, label = "PhotoTransition", modifier = Modifier.scale(relatedEffectScale).graphicsLayer { translationX = swipeOffsetX }) { file ->
+                AnimatedContent(
+                    targetState = currentPhotoFile,
+                    transitionSpec = {
+                        if (isSwiping) EnterTransition.None togetherWith ExitTransition.None
+                        else getTransitionSpec(transitionType)
+                    },
+                    label = "PhotoTransition",
+                    modifier = Modifier.scale(relatedEffectScale).graphicsLayer { translationX = sx }
+                ) { file ->
                 Box(Modifier.fillMaxSize()) {
                     if (file != null) {
                         if (PhotoMetadataExtractor.isVideoFile(file)) {

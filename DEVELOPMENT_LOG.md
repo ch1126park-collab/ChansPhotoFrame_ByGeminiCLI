@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 16단계: 스캔 폴더별 미디어 개수 미리보기
+1. **폴더별 미디어 카운트 (`PhotoRepository.kt`, `PhotoFrameComponents.kt`)**: `PhotoRepository.countMediaInFolder`를 추가하고, `SettingsDialog`가 열릴 때 백그라운드에서 `Media/Photoframe`, `DCIM/Camera`, `Pictures`의 미디어 개수를 조회해 칩 라벨에 표시.
+2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 15단계: 스캔 폴더 사용자 지정 기능 추가
 1. **폴더 설정 및 재스캔 (`PhotoRepository.kt`, `MainActivity.kt`, `PhotoFrameComponents.kt`)**: `AppSettings.scanFolder`(기본 `Media/Photoframe`)를 추가하고, `SettingsDialog`에서 `Media/Photoframe`, `DCIM/Camera`, `Pictures` 프리셋 칩 또는 직접 입력으로 스캔 경로를 변경해 즉시 재스캔할 수 있도록 구현.
 2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).

@@ -45,6 +45,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -118,9 +120,19 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("스캔 폴더")
+                val dialogContext = LocalContext.current
                 var folderInput by remember(s.scanFolder) { mutableStateOf(s.scanFolder) }
+                var folderCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+                val presets = remember { listOf("Media/Photoframe", "DCIM/Camera", "Pictures") }
+                LaunchedEffect(Unit) {
+                    val counts = withContext(Dispatchers.IO) {
+                        presets.associateWith { PhotoRepository.countMediaInFolder(dialogContext, it) }
+                    }
+                    folderCounts = counts
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Media/Photoframe", "DCIM/Camera", "Pictures").forEach { preset ->
+                    presets.forEach { preset ->
+                        val countLabel = folderCounts[preset]?.let { " ($it)" } ?: ""
                         FilterChip(
                             selected = s.scanFolder == preset,
                             onClick = {
@@ -128,7 +140,7 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
                                 onC(s.copy(scanFolder = preset))
                                 onR()
                             },
-                            label = { Text(preset.substringAfterLast('/'), fontSize = 12.sp) }
+                            label = { Text("${preset.substringAfterLast('/')}$countLabel", fontSize = 12.sp) }
                         )
                     }
                 }

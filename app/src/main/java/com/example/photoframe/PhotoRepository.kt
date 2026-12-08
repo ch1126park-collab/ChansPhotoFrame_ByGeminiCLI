@@ -199,6 +199,11 @@ object PhotoRepository {
         return loadCachedPhotos(dbHelper)
     }
 
+    fun countMediaInFolder(context: Context, scanFolder: String): Int {
+        val cleanFolder = scanFolder.trim().trim('/')
+        return queryMediaStorePhotos(context, cleanFolder).ifEmpty { scanLegacyPhotoDir(cleanFolder) }.size
+    }
+
     fun updateOverlayPosition(dbHelper: PhotoDbHelper, path: String, offset: Offset) {
         dbHelper.writableDatabase.execSQL(
             "UPDATE photos SET overlay_x = ?, overlay_y = ? WHERE path = ?",

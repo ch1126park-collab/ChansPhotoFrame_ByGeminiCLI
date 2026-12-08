@@ -235,13 +235,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         if (hasFocus) hideSystemBars()
     }
 
+    private val weatherClient by lazy { OkHttpClient() }
+
     private suspend fun fetchWeather(): WeatherInfo = withContext(Dispatchers.IO) {
-        val client = OkHttpClient()
         val weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.9780&current_weather=true"
         val airUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.5665&longitude=126.9780&current=pm10,pm2_5"
         
-        val wRes = client.newCall(Request.Builder().url(weatherUrl).build()).execute().body?.string()
-        val aRes = client.newCall(Request.Builder().url(airUrl).build()).execute().body?.string()
+        val wRes = weatherClient.newCall(Request.Builder().url(weatherUrl).build()).execute().use { it.body?.string() }
+        val aRes = weatherClient.newCall(Request.Builder().url(airUrl).build()).execute().use { it.body?.string() }
         
         val wJson = JSONObject(wRes ?: "{}")
         val aJson = JSONObject(aRes ?: "{}")
@@ -541,6 +542,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                 meta = meta,
                 weather = weather,
                 isLarge = settings.isLargeOverlay,
+                overlayPos = settings.overlayPos,
                 onLocationClick = { showMap = true },
                 onDragFinished = { off -> currentPhotoFile?.let { saveOverlayPosition(it.absolutePath, off) } }
             )
@@ -602,13 +604,21 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
 }
 
 @Composable
-fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolean, onLocationClick: () -> Unit, onDragFinished: (Offset) -> Unit) {
+fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolean, overlayPos: OverlayPosition, onLocationClick: () -> Unit, onDragFinished: (Offset) -> Unit) {
     val scale = if (isLarge) 1.5f else 1.0f
     var dragOffset by remember(meta.fileName) { mutableStateOf(if (meta.manualOffset.x != -1f) meta.manualOffset else Offset.Zero) }
+    val resolvedAlignment = when {
+        meta.manualOffset.x != -1f -> Alignment.TopStart
+        overlayPos == OverlayPosition.BOTTOM_LEFT -> Alignment.BottomStart
+        overlayPos == OverlayPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+        overlayPos == OverlayPosition.TOP_LEFT -> Alignment.TopStart
+        overlayPos == OverlayPosition.TOP_RIGHT -> Alignment.TopEnd
+        else -> meta.detectedAlignment
+    }
     Box(Modifier.fillMaxSize().systemBarsPadding().padding((32 * scale).toInt().dp)) {
         Surface(
             modifier = Modifier
-                .align(if (meta.manualOffset.x != -1f) Alignment.TopStart else meta.detectedAlignment)
+                .align(resolvedAlignment)
                 .offset { IntOffset(dragOffset.x.toInt(), dragOffset.y.toInt()) }
                 .pointerInput(meta.fileName) {
                     detectDragGestures(onDragEnd = { onDragFinished(dragOffset) }, onDrag = { change, dragAmount -> change.consume(); dragOffset += dragAmount })
@@ -691,14 +701,20 @@ private fun getImageDimensions(f: File): Pair<Int, Int> {
 private fun extractEnhancedMetadata(context: Context, f: File, b: Calendar): PhotoMetadata {
     val rD = resolveBestDate(f); val d = Date(rD); val fD = SimpleDateFormat("yyyy/MM/dd").format(d); val fT = SimpleDateFormat("HH:mm").format(d)
     val pC = Calendar.getInstance().apply { time = d }; val pY = pC.get(Calendar.YEAR)
-    val age = when { pC.before(b) -> null; pY >= 2021 -> "재현 ${pY - 2017 + 1}살"; pY >= 2019 -> "재현 ${((pY - 2017) * 12) + (pC.get(Calendar.MONTH) - b.get(Calendar.MONTH))}개월"; else -> "재현 D+${TimeUnit.MILLISECONDS.toDays(pC.timeInMillis - b.timeInMillis) + 1}" }
+    val age = when { pC.before(b) -> null; pY >= 2021 -> "재현 ${pY - 2017 + 1}살"; pY >= 2018 -> "재현 ${((pY - 2017) * 12) + (pC.get(Calendar.MONTH) - b.get(Calendar.MONTH))}개월"; else -> "재현 D+${TimeUnit.MILLISECONDS.toDays(pC.timeInMillis - b.timeInMillis) + 1}" }
     var city: String? = null; var lat: Double? = null; var lng: Double? = null; var loc: String? = "위치정보 없음"
     val exif = ExifInterface(f.absolutePath); val ll = FloatArray(2); if (exif.getLatLong(ll)) { lat = ll[0].toDouble(); lng = ll[1].toDouble(); loc = "위치 확인중..."
         if (Geocoder.isPresent()) { try { val addr = Geocoder(context, Locale.KOREA).getFromLocation(lat, lng, 1); if (!addr.isNullOrEmpty()) { val a = addr[0]; city = a.locality ?: a.adminArea; loc = listOfNotNull(a.countryName, city, a.subLocality, a.thoroughfare).joinToString("/") } } catch(e:Exception) {} } }
     return PhotoMetadata(f.name, fD, fT, loc, age, false, lat, lng, rD, city)
 }
 private fun getTransitionSpec(t: TransitionType): ContentTransform {
-    val d = 1500; return when (t) { TransitionType.FADE -> fadeIn(tween(d)) togetherWith fadeOut(tween(d)); TransitionType.SCALE -> scaleIn(tween(d), 0.8f) + fadeIn() togetherWith scaleOut(tween(d), 1.2f) + fadeOut(); else -> slideInHorizontally(tween(d), { it }) + fadeIn() togetherWith slideOutHorizontally(tween(d), { -it }) + fadeOut() }
+    val d = 1500
+    return when (t) {
+        TransitionType.FADE -> fadeIn(tween(d)) togetherWith fadeOut(tween(d))
+        TransitionType.SCALE -> scaleIn(tween(d), 0.8f) + fadeIn() togetherWith scaleOut(tween(d), 1.2f) + fadeOut()
+        TransitionType.SLIDE_VERTICAL -> slideInVertically(tween(d), { it }) + fadeIn() togetherWith slideOutVertically(tween(d), { -it }) + fadeOut()
+        TransitionType.SLIDE_HORIZONTAL -> slideInHorizontally(tween(d), { it }) + fadeIn() togetherWith slideOutHorizontally(tween(d), { -it }) + fadeOut()
+    }
 }
 
 @Composable

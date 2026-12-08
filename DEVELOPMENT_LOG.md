@@ -2,6 +2,14 @@
 
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
+## 📅 2026-12-08
+### 🛠️ 1단계 버그 수정 및 안정화
+1. **정보창 위치 설정(`overlayPos`) 연동**: `SettingsDialog`에서 선택한 위치 옵션(`AUTO`, `BOTTOM_LEFT`, `BOTTOM_RIGHT`, `TOP_LEFT`, `TOP_RIGHT`)이 `PhotoInfoOverlay` 정렬에 실제로 반영되도록 수정.
+2. **성장 개월수 계산 조건 수정**: `extractEnhancedMetadata`의 개월수 표기 기준을 `pY >= 2019`에서 `pY >= 2018`로 수정하여 2018년생 사진도 개월수로 표시되도록 보완.
+3. **세로 슬라이드 전환 효과 구현**: `TransitionType.SLIDE_VERTICAL`에 `slideInVertically` / `slideOutVertically` 애니메이션 분기 추가.
+4. **네트워크 리소스 누수 방지**: `fetchWeather()`에서 `OkHttpClient`를 재사용(`weatherClient`)하고 `Response.use {}`로 스트림을 안전하게 닫도록 개선.
+5. **빌드 검증**: Android Studio 내장 JDK 17(`jbr`) 환경에서 `.\gradlew.bat assembleDebug --offline` 성공 확인.
+
 ## 📅 2026-05-12 ~ 2026-05-13
 ### 🛠️ 주요 구현 및 개선 사항
 1.  **지능형 UI/UX 혁신**

@@ -98,9 +98,9 @@ data class AppSettings(
 object WeatherService {
     private val client by lazy { OkHttpClient() }
 
-    fun fetchWeather(): WeatherInfo {
-        val weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=37.5665&longitude=126.9780&current_weather=true"
-        val airUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=37.5665&longitude=126.9780&current=pm10,pm2_5"
+    fun fetchWeather(lat: Double = 37.5665, lng: Double = 126.9780): WeatherInfo {
+        val weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lng&current_weather=true"
+        val airUrl = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lng&current=pm10,pm2_5"
 
         val wRes = client.newCall(Request.Builder().url(weatherUrl).build()).execute().use { it.body?.string() }
         val aRes = client.newCall(Request.Builder().url(airUrl).build()).execute().use { it.body?.string() }

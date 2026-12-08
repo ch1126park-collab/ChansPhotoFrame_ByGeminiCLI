@@ -15,6 +15,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.location.Geocoder
+import android.location.LocationManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -139,7 +140,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         
         lifecycleScope.launch {
             while (true) {
-                try { weatherInfo = withContext(Dispatchers.IO) { WeatherService.fetchWeather() } } catch (e: Exception) { Log.e("PhotoFrame", "Weather error", e) }
+                try {
+                    val (lat, lng) = getTabletLocation()
+                    weatherInfo = withContext(Dispatchers.IO) { WeatherService.fetchWeather(lat, lng) }
+                } catch (e: Exception) { Log.e("PhotoFrame", "Weather error", e) }
                 delay(TimeUnit.MINUTES.toMillis(30))
             }
         }
@@ -164,6 +168,17 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 }
             }
         }
+    }
+
+    private fun getTabletLocation(): Pair<Double, Double> {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            val loc = lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                ?: lm?.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
+                ?: lm?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+            if (loc != null) return Pair(loc.latitude, loc.longitude)
+        }
+        return Pair(37.5665, 126.9780)
     }
 
     private fun startPresenceDetection(context: Context) {
@@ -260,6 +275,7 @@ fun PhotoFrameScreen(initialSettings: AppSettings, birthCal: Calendar, onSaveSet
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.READ_MEDIA_IMAGES) else add(Manifest.permission.READ_EXTERNAL_STORAGE)
         add(Manifest.permission.ACCESS_MEDIA_LOCATION)
         add(Manifest.permission.CAMERA)
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
     var permissionsGranted by remember { mutableStateOf(requiredPermissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results -> permissionsGranted = results.values.all { it } }

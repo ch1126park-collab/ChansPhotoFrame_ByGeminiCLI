@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 8단계: 태블릿 현재 위치 기반 날씨 조회
+1. **위치 기반 날씨 연동 (`MainActivity.kt`, `PhotoRepository.kt`, `AndroidManifest.xml`)**: `ACCESS_COARSE_LOCATION` 권한 및 `LocationManager.getLastKnownLocation`을 사용해 태블릿의 현재 위치(미확인 시 서울 폴백)로 Open-Meteo 날씨 및 미세먼지를 조회하도록 개선.
+2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 7단계: 정보창 배경 블러(Glassmorphism) 적용
 1. **Glassmorphism UI (`PhotoFrameComponents.kt`)**: `PhotoInfoOverlay`의 배경 전용 레이어를 분리하여 Android 12+에서는 `Modifier.blur(12.dp)`를 적용하고, 구버전에서는 반투명 배경(`alpha = 0.55f`) + 얇은 유리 테두리(`BorderStroke`) + 그림자(`shadowElevation`)로 폴백되도록 구현.
 2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).

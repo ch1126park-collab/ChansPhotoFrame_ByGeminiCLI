@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 26단계: 드래그 중 슬라이드쇼 타이머 일시정지
+1. **드래그 중 타이머 정지 (`MainActivity.kt`)**: `effectivePaused = isPaused || isLongPressing || isSwiping`으로 변경해 사용자가 좌우 드래그하는 동안 슬라이드쇼 타이머가 만료되어 강제로 다음 사진으로 넘어가지 않도록 수정.
+2. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 25단계: 이전 사진 스와이프 시 현재 사진 재출현 버그 수정
 1. **`changePhoto(-1)` 큐 처리 수정 (`MainActivity.kt`)**: 이전 사진으로 이동(`step < 0`)할 때 현재 사진을 `historyPhotos`에 잘못 추가하고 바로 다시 꺼내던 버그를 수정. `step < 0`일 때는 현재 사진을 `upcomingPhotos` 앞쪽으로 옮기고 `historyPhotos`에서 진짜 이전 사진을 꺼내도록 변경.
 2. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).

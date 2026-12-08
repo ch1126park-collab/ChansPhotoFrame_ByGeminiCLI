@@ -349,11 +349,11 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     var showMemoryDialog by remember { mutableStateOf(false) }
     var showFolderGrid by remember { mutableStateOf(false) }
     var isLongPressing by remember { mutableStateOf(false) }
-    val effectivePaused = isPaused || isLongPressing
+    var isSwiping by remember { mutableStateOf(false) }
+    val effectivePaused = isPaused || isLongPressing || isSwiping
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val swipeOffsetX = remember { Animatable(0f) }
-    var isSwiping by remember { mutableStateOf(false) }
     val transformState = rememberTransformableState { z, o, _ ->
         val nextScale = scale * z
         if (nextScale < 0.8f) {

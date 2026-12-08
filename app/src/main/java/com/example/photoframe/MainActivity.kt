@@ -476,7 +476,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                         val faces = faceDetector.process(inputImage).await()
                         val objects = objectDetector.process(inputImage).await()
                         val rects = faces.map { it.boundingBox } + objects.map { it.boundingBox }
-                        align = selectSmartCorner(bmp.width, bmp.height, rects, lastCornerIndex)
+                        align = selectSmartCorner(bmp, rects, lastCornerIndex)
                         lastCornerIndex = (lastCornerIndex + 1) % 4
                         val palette = Palette.from(bmp).generate()
                         val dominant = palette.getVibrantColor(AndroidColor.BLACK)
@@ -665,17 +665,46 @@ fun MapDialog(lat: Double, lng: Double, onClose: () -> Unit) {
     }
 }
 
-private fun selectSmartCorner(w: Int, h: Int, subjectRects: List<Rect>, lastIdx: Int): Alignment {
+private fun selectSmartCorner(bmp: Bitmap, subjectRects: List<Rect>, lastIdx: Int): Alignment {
+    val w = bmp.width
+    val h = bmp.height
+    val cw = (w * 0.35f).toInt().coerceAtLeast(1)
+    val ch = (h * 0.25f).toInt().coerceAtLeast(1)
     val corners = listOf(Alignment.BottomStart, Alignment.BottomEnd, Alignment.TopStart, Alignment.TopEnd)
-    for (i in 0..3) {
-        val nextIdx = (lastIdx + i + 1) % 4
-        val cornerRect = when(nextIdx) { 
-            0 -> Rect(0, h-400, 500, h); 1 -> Rect(w-500, h-400, w, h); 
-            2 -> Rect(0, 0, 500, 400); 3 -> Rect(w-500, 0, w, 400); else -> Rect(0, 0, 0, 0) 
-        }
-        if (!subjectRects.any { Rect.intersects(it, cornerRect) }) return corners[nextIdx]
+    val cornerRects = listOf(
+        Rect(0, h - ch, cw, h),
+        Rect(w - cw, h - ch, w, h),
+        Rect(0, 0, cw, ch),
+        Rect(w - cw, 0, w, ch)
+    )
+    val candidates = (0..3).map { idx ->
+        val rect = cornerRects[idx]
+        val hasSubject = subjectRects.any { Rect.intersects(it, rect) }
+        val luminance = calculateRegionLuminance(bmp, rect)
+        Triple(idx, hasSubject, luminance)
     }
-    return corners[(lastIdx + 1) % 4]
+    val nonOverlapping = candidates.filter { !it.second }
+    val pool = nonOverlapping.ifEmpty { candidates }
+    val best = pool.minWithOrNull(compareBy<Triple<Int, Boolean, Double>> { it.third }.thenBy { it.first == lastIdx })
+    return corners[best?.first ?: ((lastIdx + 1) % 4)]
+}
+
+private fun calculateRegionLuminance(bmp: Bitmap, rect: Rect): Double {
+    val startX = rect.left.coerceIn(0, bmp.width - 1)
+    val endX = rect.right.coerceIn(startX + 1, bmp.width)
+    val startY = rect.top.coerceIn(0, bmp.height - 1)
+    val endY = rect.bottom.coerceIn(startY + 1, bmp.height)
+    val step = 6
+    var totalLum = 0.0
+    var count = 0
+    for (y in startY until endY step step) {
+        for (x in startX until endX step step) {
+            val pixel = bmp.getPixel(x, y)
+            totalLum += 0.299 * AndroidColor.red(pixel) + 0.587 * AndroidColor.green(pixel) + 0.114 * AndroidColor.blue(pixel)
+            count++
+        }
+    }
+    return if (count > 0) totalLum / count else 255.0
 }
 
 private fun getLatLong(file: File): Pair<Double, Double> {

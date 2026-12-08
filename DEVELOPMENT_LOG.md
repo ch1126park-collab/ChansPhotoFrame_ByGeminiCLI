@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 2단계: 어두운 영역 우선 배치 고도화
+1. **휘도 기반 스마트 코너 선택 (`selectSmartCorner`, `calculateRegionLuminance`)**: `AUTO` 모드에서 4개 코너(가로 35%, 세로 25% 영역)의 픽셀 평균 휘도를 샘플링(step 6)하여 계산.
+2. **피사체 회피 + 가독성 + 번인 방지**: ML Kit 피사체와 겹치지 않는 코너를 우선 후보로 두고, 그중 가장 어두운 코너를 선택하며 동률 시 직전 코너와 다른 위치를 우선 선택하도록 개선.
+3. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 1단계 버그 수정 및 안정화
 1. **정보창 위치 설정(`overlayPos`) 연동**: `SettingsDialog`에서 선택한 위치 옵션(`AUTO`, `BOTTOM_LEFT`, `BOTTOM_RIGHT`, `TOP_LEFT`, `TOP_RIGHT`)이 `PhotoInfoOverlay` 정렬에 실제로 반영되도록 수정.
 2. **성장 개월수 계산 조건 수정**: `extractEnhancedMetadata`의 개월수 표기 기준을 `pY >= 2019`에서 `pY >= 2018`로 수정하여 2018년생 사진도 개월수로 표시되도록 보완.

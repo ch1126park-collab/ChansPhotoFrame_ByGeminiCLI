@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 6단계: 이전 사진 버튼 동작 통일
+1. **`changePhoto(step: Int)` 통합 (`MainActivity.kt`)**: 좌측 이전 사진 터치 영역(`changePhoto(-1)`)도 우측 다음/타이머(`changePhoto(1)`)와 동일한 `changePhoto` 로직을 공유하도록 개선. 이전 이동 시에도 추억 여행 필터, 다음 사진 프리패칭, 진행 바 위치 회전이 일관되게 적용됨.
+2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 5단계: UI 컴포넌트 분리 (`PhotoFrameComponents.kt`) 및 힙 덤프 정리
 1. **UI 컴포넌트 분리 (`PhotoFrameComponents.kt`)**: `StandbyScreen`, `SettingsDialog`, `PhotoInfoOverlay`, `MapDialog`, `MemoryTripDialog`, `MemoryBadge`를 `MainActivity.kt`에서 분리해 가독성과 유지보수성 향상.
 2. **프로젝트 용량 최적화**: 루트 폴더의 665MB 힙 덤프 파일(`java_pid7748.hprof`) 삭제 및 `.gitignore`에 `*.hprof` 추가.

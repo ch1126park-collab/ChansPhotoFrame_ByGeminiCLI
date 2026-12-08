@@ -345,7 +345,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         }
     }
 
-    val changePhoto = {
+    val changePhoto: (Int) -> Unit = { step ->
         var base = if (isRelatedModeActive) photoPool.filter { it.path in relatedPhotoPaths } else photoPool
         if (isHighlightModeActive && !isRelatedModeActive) {
             val today = Calendar.getInstance()
@@ -353,7 +353,11 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         }
         val filtered = base.filter { if (isLandscape) it.width >= it.height else it.height > it.width }.sortedBy { it.path }
         if (filtered.isNotEmpty()) {
-            currentPoolIndex = if (settings.isShuffle) filtered.indices.random() else (currentPoolIndex + 1) % filtered.size
+            currentPoolIndex = when {
+                step < 0 -> if (currentPoolIndex <= 0) filtered.size - 1 else currentPoolIndex - 1
+                settings.isShuffle -> filtered.indices.random()
+                else -> (currentPoolIndex + 1) % filtered.size
+            }
             currentPhotoFile = File(filtered[currentPoolIndex].path); transitionType = TransitionType.values().random(); slideProgress = 0f
             scale = 1f; offset = Offset.Zero
             if (filtered.size > 1) { val nIdx = (currentPoolIndex + 1) % filtered.size; imageLoader.enqueue(ImageRequest.Builder(context).data(File(filtered[nIdx].path)).size(2000).build()) }
@@ -403,8 +407,8 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             }
         } 
     }
-    LaunchedEffect(photoPool, isLandscape, isRelatedModeActive, settings.isHighlightMode) { if (currentPhotoFile == null && photoPool.isNotEmpty()) changePhoto() }
-    LaunchedEffect(effectivePaused, settings, isLandscape) { if (!effectivePaused) { val steps = 100; val stepD = (settings.durationSeconds * 1000L) / steps; while (true) { if (slideProgress >= 1f) { slideProgress = 0f; changePhoto() }; delay(stepD); slideProgress += 1f / steps } } }
+    LaunchedEffect(photoPool, isLandscape, isRelatedModeActive, settings.isHighlightMode) { if (currentPhotoFile == null && photoPool.isNotEmpty()) changePhoto(1) }
+    LaunchedEffect(effectivePaused, settings, isLandscape) { if (!effectivePaused) { val steps = 100; val stepD = (settings.durationSeconds * 1000L) / steps; while (true) { if (slideProgress >= 1f) { slideProgress = 0f; changePhoto(1) }; delay(stepD); slideProgress += 1f / steps } } }
     LaunchedEffect(showUI) { if (showUI) { delay(3000L); showUI = false } }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -432,12 +436,12 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             MemoryTripDialog(
                 isHighlightActive = isHighlightModeActive,
                 isRelatedActive = isRelatedModeActive,
-                onHighlight = { if (isHighlightModeActive) highlightModeEndTime = 0 else highlightModeEndTime = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(2); showMemoryDialog = false; changePhoto() },
+                onHighlight = { if (isHighlightModeActive) highlightModeEndTime = 0 else highlightModeEndTime = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(2); showMemoryDialog = false; changePhoto(1) },
                 onRelated = { if (isRelatedModeActive) relatedModeEndTime = 0 else {
                     val f = currentPhotoFile; val m = metadata
                     if (f != null && m != null) { val rel = photoPool.filter { p -> (File(p.path).parent == f.parent) || (m.rawExifDate > 0 && p.exifDate > 0 && abs(p.exifDate - m.rawExifDate) <= TimeUnit.DAYS.toMillis(30)) || (m.city != null && p.lat != 0.0 && PhotoMetadataExtractor.calculateDistance(m.latitude ?: 0.0, m.longitude ?: 0.0, p.lat, p.lng) < 50000) }.map { it.path }.toSet()
                         if (rel.isNotEmpty()) { relatedPhotoPaths = rel; relatedModeEndTime = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(2) } }
-                }; showMemoryDialog = false; changePhoto() },
+                }; showMemoryDialog = false; changePhoto(1) },
                 onClose = { showMemoryDialog = false }
             )
         }
@@ -470,8 +474,8 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
 
         if (showUI) {
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxHeight().weight(1f).clickable { val f = photoPool.filter { if (isLandscape) it.width >= it.height else it.height > it.width }.sortedBy { it.path }; if (f.isNotEmpty()) { currentPoolIndex = if (currentPoolIndex <= 0) f.size - 1 else currentPoolIndex - 1; currentPhotoFile = File(f[currentPoolIndex].path); transitionType = TransitionType.FADE; slideProgress = 0f } })
-                Spacer(Modifier.weight(3f)); Box(Modifier.fillMaxHeight().weight(1f).clickable { changePhoto() })
+                Box(Modifier.fillMaxHeight().weight(1f).clickable { changePhoto(-1) })
+                Spacer(Modifier.weight(3f)); Box(Modifier.fillMaxHeight().weight(1f).clickable { changePhoto(1) })
             }
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).background(Color.Black.copy(alpha = 0.5f)).clickable {}.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { isPaused = !isPaused }) { Icon(if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, null, tint = Color.White) }

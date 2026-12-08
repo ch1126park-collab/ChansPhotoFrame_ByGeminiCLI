@@ -310,7 +310,11 @@ fun PhotoFrameScreen(initialSettings: AppSettings, birthCal: Calendar, onSaveSet
         if (permissionsGranted) {
             if (isStandby) StandbyScreen(isSleepTime, !isCharging, isFlat, isAutoNightActive, isPresenceStandby)
             else {
-                PhotoSlideshow(settings, birthCal, { isSettingsOpen = true }, resetTrigger, imageLoader, weather)
+                PhotoSlideshow(settings, birthCal, { isSettingsOpen = true }, {
+                    val updated = settings.copy(isVideoMuted = !settings.isVideoMuted)
+                    settings = updated
+                    onSaveSettings(updated)
+                }, resetTrigger, imageLoader, weather)
                 if (isSettingsOpen) SettingsDialog(settings, { settings = it; onSaveSettings(it) }, { isSettingsOpen = false }, { resetTrigger++ })
             }
         } else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("권한 필요 (저장공간, 카메라)", color = Color.White) }
@@ -319,7 +323,7 @@ fun PhotoFrameScreen(initialSettings: AppSettings, birthCal: Calendar, onSaveSet
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: () -> Unit, resetTrigger: Int, imageLoader: ImageLoader, weather: WeatherInfo?) {
+fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: () -> Unit, onToggleMute: () -> Unit, resetTrigger: Int, imageLoader: ImageLoader, weather: WeatherInfo?) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -352,6 +356,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     var showFolderGrid by remember { mutableStateOf(false) }
     var isLongPressing by remember { mutableStateOf(false) }
     var isSwiping by remember { mutableStateOf(false) }
+    var lastTransitionWasSwipe by remember { mutableStateOf(false) }
     val effectivePaused = isPaused || isLongPressing || isSwiping
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -488,12 +493,16 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             metadata = res
             scope.launch {
                 animScale.snapTo(1f); animTranslationX.snapTo(0f); animTranslationY.snapTo(0f); animRotation.snapTo(0f)
-                val startPattern = if (isSwiping) 0 else (0..3).random()
-                when (startPattern) {
-                    0 -> { launch { animScale.animateTo(1.15f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) }; launch { animTranslationX.animateTo(50f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
-                    1 -> { animScale.snapTo(1.15f); launch { animScale.animateTo(1f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) }; launch { animRotation.animateTo(5f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
-                    2 -> { animScale.snapTo(1.1f); animTranslationX.snapTo(-50f); launch { animTranslationX.animateTo(50f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
-                    3 -> { animScale.snapTo(1.1f); animTranslationY.snapTo(-50f); launch { animTranslationY.animateTo(50f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) }; launch { animRotation.animateTo(-3f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
+                if (lastTransitionWasSwipe) {
+                    lastTransitionWasSwipe = false
+                    launch { animScale.animateTo(1.15f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) }
+                } else {
+                    when ((0..3).random()) {
+                        0 -> { launch { animScale.animateTo(1.15f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) }; launch { animTranslationX.animateTo(50f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
+                        1 -> { animScale.snapTo(1.15f); launch { animScale.animateTo(1f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) }; launch { animRotation.animateTo(5f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
+                        2 -> { animScale.snapTo(1.1f); animTranslationX.snapTo(-50f); launch { animTranslationX.animateTo(50f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
+                        3 -> { animScale.snapTo(1.1f); animTranslationY.snapTo(-50f); launch { animTranslationY.animateTo(50f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) }; launch { animRotation.animateTo(-3f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
+                    }
                 }
             }
         } 
@@ -570,10 +579,12 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                             val w = size.width.toFloat()
                             scope.launch {
                                 if (current < -threshold) {
+                                    lastTransitionWasSwipe = true
                                     swipeOffsetX.animateTo(-w, tween(220))
                                     changePhoto(1)
                                     swipeOffsetX.snapTo(0f)
                                 } else if (current > threshold) {
+                                    lastTransitionWasSwipe = true
                                     swipeOffsetX.animateTo(w, tween(220))
                                     changePhoto(-1)
                                     swipeOffsetX.snapTo(0f)
@@ -757,7 +768,16 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             }
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).background(Color.Black.copy(alpha = 0.5f)).clickable {}.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { isPaused = !isPaused }) { Icon(if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, null, tint = Color.White) }
-                Row(verticalAlignment = Alignment.CenterVertically) { if (isIndexing) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White); Spacer(Modifier.width(8.dp)); Text("${photoPool.size}장", color = Color.White); Spacer(Modifier.width(16.dp)); IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, null, tint = Color.White) } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onToggleMute) {
+                        Icon(if (settings.isVideoMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, contentDescription = "음소거 토글", tint = Color.White)
+                    }
+                    if (isIndexing) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${photoPool.size}장", color = Color.White)
+                    Spacer(Modifier.width(16.dp))
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, null, tint = Color.White) }
+                }
             }
         }
     }

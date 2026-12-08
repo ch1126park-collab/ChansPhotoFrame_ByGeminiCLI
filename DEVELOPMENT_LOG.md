@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 30단계: 상단 음소거 빠른 토글 & 스와이프 후 줌인 전용 전환
+1. **상단 컨트롤 바 음소거 토글 (`MainActivity.kt`)**: 상단 바에 `VolumeOff` / `VolumeUp` 아이콘 버튼을 추가해 설정 창 없이 즉시 동영상 음소거를 전환할 수 있도록 개선.
+2. **스와이프 후 줌인 전용 애니메이션 (`lastTransitionWasSwipe`)**: 드래그로 이전/다음 사진 전환 시 `lastTransitionWasSwipe` 플래그를 통해 회전/이동 없이 나타난 그대로 부드럽게 줌인(`1.0f → 1.15f`)만 적용되도록 수정.
+3. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 29단계: 상단 썸네일 스트립과 정보창 겹침 방지
 1. **상단 여백 조정 (`PhotoFrameComponents.kt`, `MainActivity.kt`)**: `TopThumbnailStrip`이 표시 중이고 정보창이 상단(`TopStart` / `TopEnd`)에 배치될 때 상단 패딩을 `96.dp`로 적용해 두 UI가 겹치지 않도록 개선.
 2. **에뮬레이터 검증 & 태블릿 설치**: `.\gradlew.bat assembleDebug --offline` 성공, `emulator-5554` 확인 후 `HA1W2BQF` 태블릿 설치·실행 완료 (로컬 Git 커밋만 수행).

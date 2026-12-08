@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 5단계: UI 컴포넌트 분리 (`PhotoFrameComponents.kt`) 및 힙 덤프 정리
+1. **UI 컴포넌트 분리 (`PhotoFrameComponents.kt`)**: `StandbyScreen`, `SettingsDialog`, `PhotoInfoOverlay`, `MapDialog`, `MemoryTripDialog`, `MemoryBadge`를 `MainActivity.kt`에서 분리해 가독성과 유지보수성 향상.
+2. **프로젝트 용량 최적화**: 루트 폴더의 665MB 힙 덤프 파일(`java_pid7748.hprof`) 삭제 및 `.gitignore`에 `*.hprof` 추가.
+3. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 4단계: 모듈 분리 (`PhotoRepository.kt`) 및 `MediaStore` 기반 스캔 전환
 1. **데이터/비즈니스 로직 분리 (`PhotoRepository.kt`)**: `PhotoDbHelper`, 데이터 모델(`SimplePhoto`, `PhotoMetadata`, `WeatherInfo`, `AppSettings` 등), `WeatherService`, `PhotoRepository`, `PhotoMetadataExtractor`를 `MainActivity.kt`에서 분리.
 2. **`MediaStore` 기반 스캔 전환**: `MediaStore.Images.Media.EXTERNAL_CONTENT_URI` 쿼리를 우선 사용하고, 결과가 없을 때만 기존 `File` 기반 폴더 스캔으로 폴백하도록 개선해 Android 11+ Scoped Storage 호환성 확보.

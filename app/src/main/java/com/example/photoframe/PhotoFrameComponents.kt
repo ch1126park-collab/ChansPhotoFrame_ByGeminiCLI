@@ -1,0 +1,199 @@
+package com.example.photoframe
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+@Composable
+fun StandbyScreen(isSleep: Boolean, isNotCharging: Boolean, isFlat: Boolean, isDark: Boolean, isNoPerson: Boolean) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val icon = when {
+                isSleep -> Icons.Default.NightsStay
+                isDark -> Icons.Default.Brightness4
+                isNoPerson -> Icons.Default.PersonOff
+                isNotCharging -> Icons.Default.BatteryAlert
+                else -> Icons.Default.StayCurrentPortrait
+            }
+            Icon(icon, null, tint = Color.Gray.copy(alpha = 0.5f), modifier = Modifier.size(64.dp))
+            Spacer(Modifier.height(16.dp))
+            val statusText = when {
+                isSleep -> "취침 모드"
+                isDark -> "야간 모드 (주변 어두움)"
+                isNoPerson -> "에너지 절약 모드 (사람 없음)"
+                isNotCharging -> "충전기 연결 필요"
+                else -> "보관 모드 (바닥)"
+            }
+            Text(statusText, color = Color.Gray.copy(alpha = 0.5f), fontSize = 20.sp)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Unit, onR: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+        Surface(Modifier.width(450.dp).clickable(enabled = false) {}, shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(24.dp)) {
+                Text("액자 설정", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isShuffle, { onC(s.copy(isShuffle = it)) }); Text("랜덤 재생") }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isHighlightMode, { onC(s.copy(isHighlightMode = it)) }); Text("과거 오늘 사진만 보기") }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isAutoNightMode, { onC(s.copy(isAutoNightMode = it)) }); Text("지능형 야간 모드 (조도 센서)") }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isLargeOverlay, { onC(s.copy(isLargeOverlay = it)) }); Text("정보창 크게 보기 (크게 보기 모드)") }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isPresenceDetectionMode, { onC(s.copy(isPresenceDetectionMode = it)) }); Text("스마트 에너지 절약 (사람 감지 시에만 켬)") }
+                val context = LocalContext.current
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(s.isAutoStartEnabled, { enabled ->
+                        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                        }
+                        onC(s.copy(isAutoStartEnabled = enabled))
+                    })
+                    Text("조건 만족 시 자동 실행 (충전·거치 시)")
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("정보창 위치 (Smart Placement)")
+                Row(Modifier.selectableGroup()) {
+                    listOf(OverlayPosition.AUTO, OverlayPosition.BOTTOM_LEFT, OverlayPosition.BOTTOM_RIGHT).forEach { pos ->
+                        Row(
+                            Modifier.weight(1f).selectable(selected = s.overlayPos == pos, onClick = { onC(s.copy(overlayPos = pos)) }, role = Role.RadioButton),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = s.overlayPos == pos, onClick = null)
+                            Text(pos.name.replace("_", " ").lowercase(), fontSize = 12.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("노출 시간")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(3, 10, 20).forEach { t ->
+                        FilterChip(selected = s.durationSeconds == t, onClick = { onC(s.copy(durationSeconds = t)) }, label = { Text("${t}초") })
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+                Button(onClick = { onR(); onClose() }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("DB 초기화") }
+                Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("닫기") }
+            }
+        }
+    }
+}
+
+@Composable
+fun PhotoInfoOverlay(meta: PhotoMetadata, weather: WeatherInfo?, isLarge: Boolean, overlayPos: OverlayPosition, onLocationClick: () -> Unit, onDragFinished: (Offset) -> Unit) {
+    val scale = if (isLarge) 1.5f else 1.0f
+    var dragOffset by remember(meta.fileName) { mutableStateOf(if (meta.manualOffset.x != -1f) meta.manualOffset else Offset.Zero) }
+    val resolvedAlignment = when {
+        meta.manualOffset.x != -1f -> Alignment.TopStart
+        overlayPos == OverlayPosition.BOTTOM_LEFT -> Alignment.BottomStart
+        overlayPos == OverlayPosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+        overlayPos == OverlayPosition.TOP_LEFT -> Alignment.TopStart
+        overlayPos == OverlayPosition.TOP_RIGHT -> Alignment.TopEnd
+        else -> meta.detectedAlignment
+    }
+    Box(Modifier.fillMaxSize().systemBarsPadding().padding((32 * scale).toInt().dp)) {
+        Surface(
+            modifier = Modifier
+                .align(resolvedAlignment)
+                .offset { IntOffset(dragOffset.x.toInt(), dragOffset.y.toInt()) }
+                .pointerInput(meta.fileName) {
+                    detectDragGestures(onDragEnd = { onDragFinished(dragOffset) }, onDrag = { change, dragAmount -> change.consume(); dragOffset += dragAmount })
+                }
+                .animateContentSize()
+                .clickable { if (meta.latitude != null) onLocationClick() },
+            color = meta.themeColor, shape = RoundedCornerShape((12 * scale).toInt().dp)
+        ) {
+            Column(Modifier.padding((16 * scale).toInt().dp).width(IntrinsicSize.Max)) {
+                meta.ageInfo?.let { Text(it, color = Color(0xFFFFEB3B), fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold, softWrap = false) }
+                Text(meta.fileName, color = meta.textColor.copy(alpha = 0.6f), fontSize = (12 * scale).sp, softWrap = false)
+                Text("${meta.date} ${meta.time}", color = meta.textColor, fontSize = (16 * scale).sp, softWrap = false)
+                meta.location?.let { Text(it, color = meta.textColor.copy(alpha = 0.9f), fontSize = (14 * scale).sp, maxLines = 1) }
+                weather?.let {
+                    Divider(Modifier.padding(vertical = (8 * scale).toInt().dp), color = meta.textColor.copy(alpha = 0.2f))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.WbSunny, null, tint = Color(0xFFFFEB3B), modifier = Modifier.size((16 * scale).toInt().dp))
+                        Spacer(Modifier.width((4 * scale).toInt().dp))
+                        Text("${it.temp}°C ${it.condition}", color = meta.textColor, fontSize = (14 * scale).sp, maxLines = 1, softWrap = false)
+                        Spacer(Modifier.width((12 * scale).toInt().dp))
+                        val dustColor = when { it.pm10 > 80 -> Color.Red; it.pm10 > 30 -> Color(0xFFFFC107); else -> Color.Green }
+                        Text("미세 ${it.pm10}", color = dustColor, fontSize = (12 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MapDialog(lat: Double, lng: Double, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Surface(modifier = Modifier.fillMaxSize(0.9f), shape = RoundedCornerShape(16.dp), color = Color.White) {
+                AndroidView(factory = { context ->
+                    WebView(context).apply {
+                        webViewClient = WebViewClient()
+                        settings.javaScriptEnabled = true
+                        loadUrl("https://www.google.com/maps/search/?api=1&query=$lat,$lng")
+                    }
+                }, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+@Composable
+fun MemoryTripDialog(isHighlightActive: Boolean, isRelatedActive: Boolean, onHighlight: () -> Unit, onRelated: () -> Unit, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose) {
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.width(320.dp)) {
+            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFFFD700), modifier = Modifier.size(48.dp))
+                Spacer(Modifier.height(16.dp)); Text("추억 여행을 떠날까요?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp)); Text("원하는 모드를 선택해 주세요.", style = MaterialTheme.typography.bodyMedium, color = Color.Gray); Spacer(Modifier.height(24.dp))
+                Button(onClick = onHighlight, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (isHighlightActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)) { Text(if (isHighlightActive) "오늘의 추억 모드 끄기" else "오늘의 추억 보기 (매년 오늘)") }
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onRelated, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (isRelatedActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)) { Text(if (isRelatedActive) "관련된 추억 모드 끄기" else "관련된 추억 보기 (비슷한 시기/장소)") }
+                Spacer(Modifier.height(12.dp)); TextButton(onClick = onClose) { Text("취소") }
+            }
+        }
+    }
+}
+
+@Composable
+fun MemoryBadge(isHighlight: Boolean, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, color = Color(0xFFFFD700).copy(alpha = 0.8f), shape = RoundedCornerShape(16.dp), shadowElevation = 8.dp) {
+        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(imageVector = if (isHighlight) Icons.Default.EventNote else Icons.Default.AutoAwesome, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp)); Text(text = if (isHighlight) "오늘의 추억 여행 중" else "관련된 추억 여행 중", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}

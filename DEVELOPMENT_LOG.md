@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 15단계: 스캔 폴더 사용자 지정 기능 추가
+1. **폴더 설정 및 재스캔 (`PhotoRepository.kt`, `MainActivity.kt`, `PhotoFrameComponents.kt`)**: `AppSettings.scanFolder`(기본 `Media/Photoframe`)를 추가하고, `SettingsDialog`에서 `Media/Photoframe`, `DCIM/Camera`, `Pictures` 프리셋 칩 또는 직접 입력으로 스캔 경로를 변경해 즉시 재스캔할 수 있도록 구현.
+2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 14단계: 폴더 그리드 자동 스크롤
 1. **현재 항목 위치로 자동 스크롤 (`PhotoFrameComponents.kt`)**: `FolderGalleryDialog`에서 `rememberLazyGridState()`와 `LaunchedEffect(currentIndex)`를 사용해 다이얼로그가 열릴 때 현재 재생 중인 사진/동영상 위치로 자동 스크롤되도록 개선.
 2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).

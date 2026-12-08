@@ -17,9 +17,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -75,7 +77,7 @@ fun StandbyScreen(isSleep: Boolean, isNotCharging: Boolean, isFlat: Boolean, isD
 fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Unit, onR: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
         Surface(Modifier.width(450.dp).clickable(enabled = false) {}, shape = RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(24.dp)) {
+            Column(Modifier.padding(24.dp).verticalScroll(rememberScrollState())) {
                 Text("액자 설정", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isShuffle, { onC(s.copy(isShuffle = it)) }); Text("랜덤 재생") }
@@ -113,6 +115,38 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
                     listOf(3, 10, 20).forEach { t ->
                         FilterChip(selected = s.durationSeconds == t, onClick = { onC(s.copy(durationSeconds = t)) }, label = { Text("${t}초") })
                     }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("스캔 폴더")
+                var folderInput by remember(s.scanFolder) { mutableStateOf(s.scanFolder) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Media/Photoframe", "DCIM/Camera", "Pictures").forEach { preset ->
+                        FilterChip(
+                            selected = s.scanFolder == preset,
+                            onClick = {
+                                folderInput = preset
+                                onC(s.copy(scanFolder = preset))
+                                onR()
+                            },
+                            label = { Text(preset.substringAfterLast('/'), fontSize = 12.sp) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = folderInput,
+                        onValueChange = { folderInput = it },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        textStyle = LocalTextStyle.current.copy(fontSize = 13.sp)
+                    )
+                    Button(onClick = {
+                        val cleaned = folderInput.trim().trim('/').ifEmpty { "Media/Photoframe" }
+                        folderInput = cleaned
+                        onC(s.copy(scanFolder = cleaned))
+                        onR()
+                    }) { Text("적용") }
                 }
                 Spacer(Modifier.height(24.dp))
                 Button(onClick = { onR(); onClose() }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("DB 초기화") }

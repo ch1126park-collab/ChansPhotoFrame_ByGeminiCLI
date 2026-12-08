@@ -98,7 +98,8 @@ data class AppSettings(
     val isLargeOverlay: Boolean = true,
     val isPresenceDetectionMode: Boolean = false,
     val isAutoStartEnabled: Boolean = false,
-    val isVideoMuted: Boolean = true
+    val isVideoMuted: Boolean = true,
+    val scanFolder: String = "Media/Photoframe"
 )
 
 object WeatherService {
@@ -155,11 +156,12 @@ object PhotoRepository {
         return list
     }
 
-    fun syncPhotos(context: Context, dbHelper: PhotoDbHelper, resetDb: Boolean): List<SimplePhoto> {
+    fun syncPhotos(context: Context, dbHelper: PhotoDbHelper, resetDb: Boolean, scanFolder: String = "Media/Photoframe"): List<SimplePhoto> {
         val db = dbHelper.writableDatabase
         if (resetDb) db.delete("photos", null, null)
 
-        val scannedFiles = queryMediaStorePhotos(context).ifEmpty { scanLegacyPhotoDir() }
+        val cleanFolder = scanFolder.trim().trim('/')
+        val scannedFiles = queryMediaStorePhotos(context, cleanFolder).ifEmpty { scanLegacyPhotoDir(cleanFolder) }
         scannedFiles.forEach { file ->
             val c = db.rawQuery("SELECT last_modified FROM photos WHERE path = ?", arrayOf(file.absolutePath))
             val needsUpdate = !c.moveToFirst() || c.getLong(0) != file.lastModified()
@@ -204,7 +206,7 @@ object PhotoRepository {
         )
     }
 
-    private fun queryMediaStorePhotos(context: Context): List<File> {
+    private fun queryMediaStorePhotos(context: Context, scanFolder: String): List<File> {
         val files = mutableListOf<File>()
         val uris = listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
         val projection = arrayOf(MediaStore.MediaColumns.DATA)
@@ -213,7 +215,7 @@ object PhotoRepository {
         } else {
             "${MediaStore.MediaColumns.DATA} LIKE ?"
         }
-        val selectionArgs = arrayOf("%Media/Photoframe%")
+        val selectionArgs = arrayOf("%$scanFolder%")
         uris.forEach { uri ->
             try {
                 context.contentResolver.query(
@@ -238,8 +240,8 @@ object PhotoRepository {
         return files
     }
 
-    private fun scanLegacyPhotoDir(): List<File> {
-        val photoDir = File(Environment.getExternalStorageDirectory(), "Media/Photoframe")
+    private fun scanLegacyPhotoDir(scanFolder: String): List<File> {
+        val photoDir = File(Environment.getExternalStorageDirectory(), scanFolder)
         if (!photoDir.exists()) photoDir.mkdirs()
         val files = mutableListOf<File>()
         fun scanRecursive(dir: File) {

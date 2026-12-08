@@ -168,7 +168,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     prefs.getBoolean("is_large_overlay", true),
                     prefs.getBoolean("is_presence_mode", false),
                     prefs.getBoolean("is_auto_start", false),
-                    prefs.getBoolean("is_video_muted", true)
+                    prefs.getBoolean("is_video_muted", true),
+                    prefs.getString("scan_folder", "Media/Photoframe") ?: "Media/Photoframe"
                 ) }
                 LaunchedEffect(initialSettings.isPresenceDetectionMode) { if (initialSettings.isPresenceDetectionMode) startPresenceDetection(this@MainActivity) }
                 LaunchedEffect(initialSettings.isAutoStartEnabled) { if (initialSettings.isAutoStartEnabled) AutoStartService.start(this@MainActivity) }
@@ -269,6 +270,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             putBoolean("is_presence_mode", s.isPresenceDetectionMode)
             putBoolean("is_auto_start", s.isAutoStartEnabled)
             putBoolean("is_video_muted", s.isVideoMuted)
+            putString("scan_folder", s.scanFolder)
             apply() 
         } 
         if (s.isPresenceDetectionMode) startPresenceDetection(this) else stopPresenceDetection(this)
@@ -366,12 +368,12 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
 
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit, resetTrigger) {
+    LaunchedEffect(Unit, resetTrigger, settings.scanFolder) {
         isIndexing = true
         withContext(Dispatchers.IO) {
             val cached = PhotoRepository.loadCachedPhotos(dbHelper)
             withContext(Dispatchers.Main) { photoPool = cached }
-            val synced = PhotoRepository.syncPhotos(context, dbHelper, resetTrigger > 0)
+            val synced = PhotoRepository.syncPhotos(context, dbHelper, resetTrigger > 0, settings.scanFolder)
             withContext(Dispatchers.Main) { photoPool = synced }
         }
         isIndexing = false

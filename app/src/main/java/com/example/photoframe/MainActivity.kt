@@ -39,9 +39,11 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -518,64 +520,72 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(scale, effectivePaused) {
-                    if (scale == 1f && !effectivePaused) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                isSwiping = true
-                                scope.launch { swipeOffsetX.snapTo(0f) }
-                            },
-                            onDragCancel = {
-                                isSwiping = false
-                                scope.launch { swipeOffsetX.animateTo(0f, tween(200)) }
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                scope.launch { swipeOffsetX.snapTo(swipeOffsetX.value + dragAmount) }
-                            },
-                            onDragEnd = {
-                                val threshold = size.width / 4f
-                                val current = swipeOffsetX.value
-                                val w = size.width.toFloat()
-                                scope.launch {
-                                    if (current < -threshold) {
-                                        swipeOffsetX.animateTo(-w, tween(220))
-                                        changePhoto(1)
-                                        swipeOffsetX.snapTo(0f)
-                                    } else if (current > threshold) {
-                                        swipeOffsetX.animateTo(w, tween(220))
-                                        changePhoto(-1)
-                                        swipeOffsetX.snapTo(0f)
-                                    } else {
-                                        swipeOffsetX.animateTo(0f, tween(200))
-                                    }
-                                    isSwiping = false
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startTime = System.currentTimeMillis()
+                        var totalDx = 0f
+                        var dragged = false
+                        val touchSlop = viewConfiguration.touchSlop
+                        isLongPressing = true
+                        try {
+                            var pointer = down.id
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointer } ?: event.changes.firstOrNull() ?: break
+                                if (!change.pressed) break
+                                if (event.changes.count { it.pressed } > 1) {
+                                    isLongPressing = false
+                                    break
+                                }
+                                val dx = change.position.x - change.previousPosition.x
+                                totalDx += dx
+                                if (!dragged && scale == 1f && !effectivePaused && abs(totalDx) > touchSlop) {
+                                    dragged = true
+                                    isSwiping = true
+                                    isLongPressing = false
+                                    scope.launch { swipeOffsetX.snapTo(0f) }
+                                }
+                                if (dragged) {
+                                    change.consume()
+                                    scope.launch { swipeOffsetX.snapTo(swipeOffsetX.value + dx) }
                                 }
                             }
-                        )
+                        } finally {
+                            isLongPressing = false
+                        }
+
+                        if (dragged) {
+                            val threshold = size.width / 4f
+                            val current = swipeOffsetX.value
+                            val w = size.width.toFloat()
+                            scope.launch {
+                                if (current < -threshold) {
+                                    swipeOffsetX.animateTo(-w, tween(220))
+                                    changePhoto(1)
+                                    swipeOffsetX.snapTo(0f)
+                                } else if (current > threshold) {
+                                    swipeOffsetX.animateTo(w, tween(220))
+                                    changePhoto(-1)
+                                    swipeOffsetX.snapTo(0f)
+                                } else {
+                                    swipeOffsetX.animateTo(0f, tween(200))
+                                }
+                                isSwiping = false
+                            }
+                        } else {
+                            val elapsed = System.currentTimeMillis() - startTime
+                            if (elapsed > 500 && scale == 1f) {
+                                showMemoryDialog = true
+                            } else if (elapsed <= 500) {
+                                showUI = !showUI
+                            }
+                        }
                     }
                 }
                 .transformable(state = transformState, enabled = effectivePaused || scale > 1f)
         ) {
             val widthPx = constraints.maxWidth.toFloat()
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onPress = {
-                                val pTime = System.currentTimeMillis()
-                                isLongPressing = true
-                                try { awaitRelease() } finally {
-                                    isLongPressing = false
-                                    if (!isSwiping && System.currentTimeMillis() - pTime > 500 && scale == 1f) {
-                                        showMemoryDialog = true
-                                    }
-                                }
-                            },
-                            onTap = { if (!isSwiping) showUI = !showUI }
-                        )
-                    }
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 val sx = swipeOffsetX.value
                 if (sx < 0f) {
                     upcomingPhotos.firstOrNull()?.let { nextPhoto ->

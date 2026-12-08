@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 22단계: 통합 제스처 처리(`awaitEachGesture`)로 스와이프 안정화
+1. **단일 제스처 루프 통합 (`MainActivity.kt`)**: 분리되어 있던 `detectTapGestures`와 `detectHorizontalDragGestures`를 `awaitEachGesture` 단일 블록으로 통합. `touchSlop` 초과 시 즉시 가로 스와이프 모드로 진입해 터치 가로채기 없이 부드럽게 동작하도록 개선.
+2. **빌드 & 실기기 설치**: `.\gradlew.bat assembleDebug --offline` 성공 및 태블릿(`HA1W2BQF`) 재설치 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 21단계: 자연스러운 페이지 넘김 스와이프 애니메이션
 1. **1/4 임계값 & 연속 페이지 넘김 (`MainActivity.kt`)**: `swipeOffsetX`를 `Animatable(0f)`로 전환하고, 화면 너비의 1/4 이상 드래그 후 손을 떼면 현재 위치에서부터 `-width`/`+width`까지 부드럽게 애니메이션으로 마저 넘어간 뒤 전환 효과 없이 즉시 다음/이전 사진으로 교체되도록 구현.
 2. **제스처 충돌 해결**: `detectHorizontalDragGestures`와 `detectTapGestures`를 계층 분리해 한 손가락 스와이프가 안정적으로 인식되도록 개선.

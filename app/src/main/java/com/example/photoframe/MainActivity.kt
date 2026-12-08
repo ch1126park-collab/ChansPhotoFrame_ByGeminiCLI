@@ -435,8 +435,28 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         } 
     }
     val isCurrentVideo = currentPhotoFile?.let { PhotoMetadataExtractor.isVideoFile(it) } == true
+    var activeVideoView by remember { mutableStateOf<VideoView?>(null) }
     LaunchedEffect(photoPool, isLandscape, isRelatedModeActive, settings.isHighlightMode) { if (currentPhotoFile == null && photoPool.isNotEmpty()) changePhoto(1) }
-    LaunchedEffect(effectivePaused, settings, isLandscape, isCurrentVideo) { if (!effectivePaused && !isCurrentVideo) { val steps = 100; val stepD = (settings.durationSeconds * 1000L) / steps; while (true) { if (slideProgress >= 1f) { slideProgress = 0f; changePhoto(1) }; delay(stepD); slideProgress += 1f / steps } } }
+    LaunchedEffect(effectivePaused, settings, isLandscape, isCurrentVideo) {
+        if (!effectivePaused && !isCurrentVideo) {
+            val steps = 100
+            val stepD = (settings.durationSeconds * 1000L) / steps
+            while (true) {
+                if (slideProgress >= 1f) { slideProgress = 0f; changePhoto(1) }
+                delay(stepD)
+                slideProgress += 1f / steps
+            }
+        } else if (!effectivePaused && isCurrentVideo) {
+            while (true) {
+                activeVideoView?.let { vv ->
+                    if (vv.duration > 0) {
+                        slideProgress = (vv.currentPosition.toFloat() / vv.duration).coerceIn(0f, 1f)
+                    }
+                }
+                delay(200L)
+            }
+        }
+    }
     LaunchedEffect(showUI) { if (showUI) { delay(3000L); showUI = false } }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -454,6 +474,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                             AndroidView(
                                 factory = { ctx ->
                                     VideoView(ctx).apply {
+                                        activeVideoView = this
                                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                                         setOnPreparedListener { mp ->
                                             val vol = if (settings.isVideoMuted) 0f else 1f
@@ -466,6 +487,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                                     }
                                 },
                                 update = { vv ->
+                                    activeVideoView = vv
                                     if (effectivePaused && vv.isPlaying) vv.pause()
                                     else if (!effectivePaused && !vv.isPlaying) vv.start()
                                 },

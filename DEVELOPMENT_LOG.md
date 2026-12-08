@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 11단계: 동영상 진행 바 연동
+1. **동영상 재생 진행률 동기화 (`MainActivity.kt`)**: `activeVideoView`의 `currentPosition / duration`을 200ms 주기로 읽어 `slideProgress`에 반영함으로써 동영상 재생 중에도 진행 바가 부드럽게 채워지도록 개선.
+2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 10단계: 동영상 음소거 설정 및 `ImageLoaderFactory` 마이그레이션
 1. **동영상 음소거 설정 (`PhotoRepository.kt`, `PhotoFrameComponents.kt`, `MainActivity.kt`)**: `AppSettings.isVideoMuted`(기본값 `true`) 및 `SettingsDialog` 체크박스(`동영상 음소거`)를 추가해 `VideoView` 재생 시 소리 On/Off 제어 가능.
 2. **`ImageLoaderFactory` 적용 (`MainActivity.kt`, `AndroidManifest.xml`)**: `PhotoFrameApplication`을 추가해 싱글톤 `ImageLoader`를 제공하고, deprecated된 `LocalImageLoader` 경고를 제거.

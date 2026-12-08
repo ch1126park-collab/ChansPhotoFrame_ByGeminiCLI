@@ -40,6 +40,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -517,6 +518,18 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                         if (System.currentTimeMillis() - pTime > 500 && scale == 1f) { showMemoryDialog = true } } },
                 onTap = { showUI = !showUI }
             )
+        }.pointerInput(scale) {
+            if (scale == 1f) {
+                var totalDrag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { totalDrag = 0f },
+                    onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                    onDragEnd = {
+                        if (totalDrag > 80f) changePhoto(-1)
+                        else if (totalDrag < -80f) changePhoto(1)
+                    }
+                )
+            }
         }.transformable(state = transformState)) {
             AnimatedContent(targetState = currentPhotoFile, transitionSpec = { getTransitionSpec(transitionType) }, label = "PhotoTransition", modifier = Modifier.scale(relatedEffectScale)) { file ->
                 Box(Modifier.fillMaxSize()) {
@@ -628,10 +641,37 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                     items = stripItems,
                     currentIndex = historyPhotos.size,
                     onSelect = { selected ->
-                        currentPhotoFile = File(selected.path)
-                        slideProgress = 0f
-                        scale = 1f
-                        offset = Offset.Zero
+                        val curIdx = historyPhotos.size
+                        val clickedIdx = stripItems.indexOfFirst { it.first.path == selected.path }
+                        if (clickedIdx >= 0 && clickedIdx != curIdx) {
+                            val filtered = getFilteredPool()
+                            if (clickedIdx > curIdx) {
+                                val stepsToAdvance = clickedIdx - curIdx
+                                historyPhotos.add(currentSimple)
+                                repeat(stepsToAdvance - 1) {
+                                    if (upcomingPhotos.isNotEmpty()) historyPhotos.add(upcomingPhotos.removeAt(0))
+                                }
+                                if (upcomingPhotos.isNotEmpty()) upcomingPhotos.removeAt(0)
+                                while (historyPhotos.size > 3) historyPhotos.removeAt(0)
+                            } else {
+                                val stepsBack = curIdx - clickedIdx
+                                val removed = mutableListOf<SimplePhoto>()
+                                repeat(stepsBack) {
+                                    if (historyPhotos.isNotEmpty()) removed.add(0, historyPhotos.removeAt(historyPhotos.size - 1))
+                                }
+                                upcomingPhotos.add(0, currentSimple)
+                                for (i in removed.size - 1 downTo 1) {
+                                    upcomingPhotos.add(0, removed[i])
+                                }
+                                while (upcomingPhotos.size > 3) upcomingPhotos.removeAt(upcomingPhotos.size - 1)
+                            }
+                            currentPoolIndex = filtered.indexOfFirst { it.path == selected.path }.takeIf { it >= 0 } ?: 0
+                            refillUpcoming(filtered, currentPoolIndex)
+                            currentPhotoFile = File(selected.path)
+                            slideProgress = 0f
+                            scale = 1f
+                            offset = Offset.Zero
+                        }
                     },
                     modifier = Modifier.align(Alignment.TopCenter)
                 )

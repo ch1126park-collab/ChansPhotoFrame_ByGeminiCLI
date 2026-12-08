@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 18단계: 썸네일 스트립 큐 Shift 수정 및 좌우 스와이프 제스처 추가
+1. **썸네일 스트립 큐 Shift 수정 (`MainActivity.kt`)**: 상단 썸네일 스트립에서 N번째 이전/다음 사진을 탭했을 때 `historyPhotos`와 `upcomingPhotos`가 선택 위치에 맞춰 함께 Shift되고 `refillUpcoming`으로 다음 3장이 갱신되도록 수정.
+2. **좌우 스와이프(드래그) 이전/다음 이동 (`MainActivity.kt`)**: 확대 상태가 아닐 때(`scale == 1f`) `detectHorizontalDragGestures`로 오른쪽 스와이프(`> 80f`) 시 이전 사진, 왼쪽 스와이프(`< -80f`) 시 다음 사진으로 전환되도록 구현.
+3. **빌드 & 실기기 설치**: `.\gradlew.bat assembleDebug --offline` 성공 및 태블릿(`HA1W2BQF`) 재설치 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 17단계: 상단 이전 3장 · 현재 · 다음 3장 썸네일 스트립 & Global UI 미리보기 규칙
 1. **상단 썸네일 스트립 (`TopThumbnailStrip`, `PhotoFrameComponents.kt`, `MainActivity.kt`)**: 최근 재생한 최대 3장(`historyPhotos`), 현재 미디어(금색 테두리 강조), 다음에 나올 최대 3장(`upcomingPhotos`)을 상단에 항상 표시하며 탭 시 즉시 이동. `LazyRow` 기반 반응형으로 가로/세로 모드 모두 지원.
 2. **설정 토글 (`PhotoRepository.kt`, `PhotoFrameComponents.kt`)**: `SettingsDialog`에 `상단 이전/다음 썸네일 항상 표시` 체크박스 추가(기본값 `true`).

@@ -3,6 +3,12 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 17단계: 상단 이전 3장 · 현재 · 다음 3장 썸네일 스트립 & Global UI 미리보기 규칙
+1. **상단 썸네일 스트립 (`TopThumbnailStrip`, `PhotoFrameComponents.kt`, `MainActivity.kt`)**: 최근 재생한 최대 3장(`historyPhotos`), 현재 미디어(금색 테두리 강조), 다음에 나올 최대 3장(`upcomingPhotos`)을 상단에 항상 표시하며 탭 시 즉시 이동. `LazyRow` 기반 반응형으로 가로/세로 모드 모두 지원.
+2. **설정 토글 (`PhotoRepository.kt`, `PhotoFrameComponents.kt`)**: `SettingsDialog`에 `상단 이전/다음 썸네일 항상 표시` 체크박스 추가(기본값 `true`).
+3. **Global `AGENTS.md` 규칙 추가**: `C:\Users\ifly2\.gemini\AGENTS.md`에 UI 변경 시 `generative_ui` 기반 인터랙티브 HTML 비포/애프터 미리보기를 먼저 제시하도록 기록.
+4. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 16단계: 스캔 폴더별 미디어 개수 미리보기
 1. **폴더별 미디어 카운트 (`PhotoRepository.kt`, `PhotoFrameComponents.kt`)**: `PhotoRepository.countMediaInFolder`를 추가하고, `SettingsDialog`가 열릴 때 백그라운드에서 `Media/Photoframe`, `DCIM/Camera`, `Pictures`의 미디어 개수를 조회해 칩 라벨에 표시.
 2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).

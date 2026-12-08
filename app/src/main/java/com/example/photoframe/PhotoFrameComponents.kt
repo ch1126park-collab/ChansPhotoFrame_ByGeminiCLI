@@ -13,6 +13,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -98,6 +100,7 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
                     Text("조건 만족 시 자동 실행 (충전·거치 시)")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isVideoMuted, { onC(s.copy(isVideoMuted = it)) }); Text("동영상 음소거") }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isShowThumbnailStrip, { onC(s.copy(isShowThumbnailStrip = it)) }); Text("상단 이전/다음 썸네일 항상 표시") }
                 Spacer(Modifier.height(16.dp))
                 Text("정보창 위치 (Smart Placement)")
                 Row(Modifier.selectableGroup()) {
@@ -269,6 +272,81 @@ fun MemoryBadge(isHighlight: Boolean, modifier: Modifier = Modifier) {
         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(imageVector = if (isHighlight) Icons.Default.EventNote else Icons.Default.AutoAwesome, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp)); Text(text = if (isHighlight) "오늘의 추억 여행 중" else "관련된 추억 여행 중", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun TopThumbnailStrip(
+    items: List<Pair<SimplePhoto, String>>,
+    currentIndex: Int,
+    onSelect: (SimplePhoto) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    if (items.isEmpty()) return
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .systemBarsPadding()
+            .padding(top = 8.dp, start = 12.dp, end = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = Color.Black.copy(alpha = 0.45f),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+        ) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                itemsIndexed(items, key = { idx, pair -> "${idx}_${pair.first.path}" }) { idx, (photo, label) ->
+                    val isCurrent = idx == currentIndex
+                    Box(
+                        modifier = Modifier
+                            .size(if (isCurrent) 54.dp else 46.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .then(
+                                if (isCurrent) Modifier.border(2.dp, Color(0xFFFFD700), RoundedCornerShape(8.dp))
+                                else Modifier
+                            )
+                            .background(Color.DarkGray)
+                            .clickable { onSelect(photo) }
+                    ) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context).data(File(photo.path)).size(160).build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (photo.isVideo) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(14.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .background(Color.Black.copy(alpha = 0.6f))
+                                .padding(vertical = 1.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isCurrent) Color(0xFFFFD700) else Color.White.copy(alpha = 0.85f),
+                                fontSize = 9.sp,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

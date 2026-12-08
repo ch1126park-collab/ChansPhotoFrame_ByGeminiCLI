@@ -169,7 +169,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     prefs.getBoolean("is_presence_mode", false),
                     prefs.getBoolean("is_auto_start", false),
                     prefs.getBoolean("is_video_muted", true),
-                    prefs.getString("scan_folder", "Media/Photoframe") ?: "Media/Photoframe"
+                    prefs.getString("scan_folder", "Media/Photoframe") ?: "Media/Photoframe",
+                    prefs.getBoolean("show_thumbnail_strip", true)
                 ) }
                 LaunchedEffect(initialSettings.isPresenceDetectionMode) { if (initialSettings.isPresenceDetectionMode) startPresenceDetection(this@MainActivity) }
                 LaunchedEffect(initialSettings.isAutoStartEnabled) { if (initialSettings.isAutoStartEnabled) AutoStartService.start(this@MainActivity) }
@@ -271,6 +272,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             putBoolean("is_auto_start", s.isAutoStartEnabled)
             putBoolean("is_video_muted", s.isVideoMuted)
             putString("scan_folder", s.scanFolder)
+            putBoolean("show_thumbnail_strip", s.isShowThumbnailStrip)
             apply() 
         } 
         if (s.isPresenceDetectionMode) startPresenceDetection(this) else stopPresenceDetection(this)
@@ -326,6 +328,8 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     var metadata by remember { mutableStateOf<PhotoMetadata?>(null) }
     var isPaused by remember { mutableStateOf(false) }
     var currentPoolIndex by remember { mutableStateOf(-1) }
+    val historyPhotos = remember { mutableStateListOf<SimplePhoto>() }
+    val upcomingPhotos = remember { mutableStateListOf<SimplePhoto>() }
     var showUI by remember { mutableStateOf(false) }
     var showMap by remember { mutableStateOf(false) }
     var slideProgress by remember { mutableStateOf(0f) }
@@ -388,22 +392,53 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         }
     }
 
-    val changePhoto: (Int) -> Unit = { step ->
+    val getFilteredPool: () -> List<SimplePhoto> = {
         var base = if (isRelatedModeActive) photoPool.filter { it.path in relatedPhotoPaths } else photoPool
         if (isHighlightModeActive && !isRelatedModeActive) {
             val today = Calendar.getInstance()
             base = base.filter { p -> val pCal = Calendar.getInstance().apply { timeInMillis = p.exifDate }; pCal.get(Calendar.MONTH) == today.get(Calendar.MONTH) && pCal.get(Calendar.DAY_OF_MONTH) == today.get(Calendar.DAY_OF_MONTH) }
         }
-        val filtered = base.filter { if (isLandscape) it.width >= it.height else it.height > it.width }.sortedBy { it.path }
+        base.filter { if (isLandscape) it.width >= it.height else it.height > it.width }.sortedBy { it.path }
+    }
+
+    val refillUpcoming: (List<SimplePhoto>, Int) -> Unit = { filtered, curIdx ->
         if (filtered.isNotEmpty()) {
-            currentPoolIndex = when {
-                step < 0 -> if (currentPoolIndex <= 0) filtered.size - 1 else currentPoolIndex - 1
-                settings.isShuffle -> filtered.indices.random()
-                else -> (currentPoolIndex + 1) % filtered.size
+            while (upcomingPhotos.size < 3) {
+                val nextIdx = if (settings.isShuffle) filtered.indices.random() else (curIdx + upcomingPhotos.size + 1) % filtered.size
+                upcomingPhotos.add(filtered[nextIdx])
             }
-            currentPhotoFile = File(filtered[currentPoolIndex].path); transitionType = TransitionType.values().random(); slideProgress = 0f
+        }
+    }
+
+    val changePhoto: (Int) -> Unit = { step ->
+        val filtered = getFilteredPool()
+        if (filtered.isNotEmpty()) {
+            currentPhotoFile?.let { curFile ->
+                filtered.find { it.path == curFile.absolutePath }?.let { curPhoto ->
+                    if (historyPhotos.lastOrNull()?.path != curPhoto.path) {
+                        historyPhotos.add(curPhoto)
+                        if (historyPhotos.size > 3) historyPhotos.removeAt(0)
+                    }
+                }
+            }
+            val nextPhoto = if (step < 0) {
+                if (historyPhotos.isNotEmpty()) historyPhotos.removeAt(historyPhotos.size - 1)
+                else {
+                    currentPoolIndex = if (currentPoolIndex <= 0) filtered.size - 1 else currentPoolIndex - 1
+                    filtered[currentPoolIndex]
+                }
+            } else {
+                if (upcomingPhotos.isNotEmpty()) upcomingPhotos.removeAt(0)
+                else {
+                    val idx = if (settings.isShuffle) filtered.indices.random() else (currentPoolIndex + 1) % filtered.size
+                    filtered[idx]
+                }
+            }
+            currentPoolIndex = filtered.indexOfFirst { it.path == nextPhoto.path }.takeIf { it >= 0 } ?: 0
+            refillUpcoming(filtered, currentPoolIndex)
+            currentPhotoFile = File(nextPhoto.path); transitionType = TransitionType.values().random(); slideProgress = 0f
             scale = 1f; offset = Offset.Zero
-            if (filtered.size > 1) { val nIdx = (currentPoolIndex + 1) % filtered.size; imageLoader.enqueue(ImageRequest.Builder(context).data(File(filtered[nIdx].path)).size(2000).build()) }
+            upcomingPhotos.firstOrNull()?.let { imageLoader.enqueue(ImageRequest.Builder(context).data(File(it.path)).size(2000).build()) }
             
             val edges = listOf(Alignment.BottomCenter, Alignment.TopCenter, Alignment.CenterStart, Alignment.CenterEnd)
             progressAlignment = edges.random()
@@ -584,6 +619,24 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             Modifier.fillMaxWidth().height(4.dp).align(progressAlignment).padding(horizontal = 40.dp)
         }
         LinearProgressIndicator(progress = slideProgress, modifier = progressModifier.systemBarsPadding().offset(progressOffset.x.dp, progressOffset.y.dp), color = Color.White.copy(alpha = 0.5f), trackColor = Color.Transparent)
+
+        if (settings.isShowThumbnailStrip && !showUI && currentPhotoFile != null) {
+            val currentSimple = photoPool.find { it.path == currentPhotoFile?.absolutePath }
+            if (currentSimple != null) {
+                val stripItems = historyPhotos.map { it to "이전" } + listOf(currentSimple to "현재") + upcomingPhotos.map { it to "다음" }
+                TopThumbnailStrip(
+                    items = stripItems,
+                    currentIndex = historyPhotos.size,
+                    onSelect = { selected ->
+                        currentPhotoFile = File(selected.path)
+                        slideProgress = 0f
+                        scale = 1f
+                        offset = Offset.Zero
+                    },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
+        }
 
         if (showUI) {
             Row(Modifier.fillMaxSize()) {

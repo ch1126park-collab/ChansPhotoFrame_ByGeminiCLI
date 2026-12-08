@@ -99,7 +99,8 @@ data class AppSettings(
     val isPresenceDetectionMode: Boolean = false,
     val isAutoStartEnabled: Boolean = false,
     val isVideoMuted: Boolean = true,
-    val scanFolder: String = "Media/Photoframe"
+    val scanFolder: String = "Media/Photoframe",
+    val isShowThumbnailStrip: Boolean = true
 )
 
 object WeatherService {

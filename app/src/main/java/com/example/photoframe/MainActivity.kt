@@ -350,6 +350,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     val effectivePaused = isPaused || isLongPressing
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var swipeOffsetX by remember { mutableStateOf(0f) }
     val transformState = rememberTransformableState { z, o, _ ->
         val nextScale = scale * z
         if (nextScale < 0.8f) {
@@ -520,22 +521,43 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             )
         }.pointerInput(scale, effectivePaused) {
             if (scale == 1f && !effectivePaused) {
-                var totalDrag = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = { totalDrag = 0f },
-                    onDragCancel = { totalDrag = 0f },
+                    onDragStart = { swipeOffsetX = 0f },
+                    onDragCancel = { swipeOffsetX = 0f },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
-                        totalDrag += dragAmount
+                        swipeOffsetX += dragAmount
                     },
                     onDragEnd = {
-                        if (totalDrag < -50f) changePhoto(1)
-                        else if (totalDrag > 50f) changePhoto(-1)
+                        if (swipeOffsetX < -120f) changePhoto(1)
+                        else if (swipeOffsetX > 120f) changePhoto(-1)
+                        swipeOffsetX = 0f
                     }
                 )
             }
         }.transformable(state = transformState, enabled = effectivePaused || scale > 1f)) {
-            AnimatedContent(targetState = currentPhotoFile, transitionSpec = { getTransitionSpec(transitionType) }, label = "PhotoTransition", modifier = Modifier.scale(relatedEffectScale)) { file ->
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val widthPx = constraints.maxWidth.toFloat()
+                if (swipeOffsetX < 0f) {
+                    upcomingPhotos.firstOrNull()?.let { nextPhoto ->
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current).data(File(nextPhoto.path)).memoryCacheKey(nextPhoto.path).build(),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize().graphicsLayer { translationX = widthPx + swipeOffsetX },
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                } else if (swipeOffsetX > 0f) {
+                    historyPhotos.lastOrNull()?.let { prevPhoto ->
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current).data(File(prevPhoto.path)).memoryCacheKey(prevPhoto.path).build(),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize().graphicsLayer { translationX = -widthPx + swipeOffsetX },
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                }
+                AnimatedContent(targetState = currentPhotoFile, transitionSpec = { getTransitionSpec(transitionType) }, label = "PhotoTransition", modifier = Modifier.scale(relatedEffectScale).graphicsLayer { translationX = swipeOffsetX }) { file ->
                 Box(Modifier.fillMaxSize()) {
                     if (file != null) {
                         if (PhotoMetadataExtractor.isVideoFile(file)) {
@@ -570,6 +592,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                         }
                     }
                 }
+            }
             }
         }
         

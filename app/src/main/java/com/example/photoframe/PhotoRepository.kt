@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.graphics.Rect
 import android.location.Geocoder
+import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -26,9 +27,9 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-class PhotoDbHelper(context: Context) : SQLiteOpenHelper(context, "photos.db", null, 5) {
+class PhotoDbHelper(context: Context) : SQLiteOpenHelper(context, "photos.db", null, 6) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE photos (path TEXT PRIMARY KEY, width INTEGER, height INTEGER, last_modified INTEGER, exif_date INTEGER, lat REAL, lng REAL, overlay_x REAL DEFAULT -1, overlay_y REAL DEFAULT -1)")
+        db.execSQL("CREATE TABLE photos (path TEXT PRIMARY KEY, width INTEGER, height INTEGER, last_modified INTEGER, exif_date INTEGER, lat REAL, lng REAL, overlay_x REAL DEFAULT -1, overlay_y REAL DEFAULT -1, is_video INTEGER DEFAULT 0)")
         createIndexes(db)
     }
 
@@ -42,6 +43,9 @@ class PhotoDbHelper(context: Context) : SQLiteOpenHelper(context, "photos.db", n
         if (oldV < 5) {
             db.execSQL("ALTER TABLE photos ADD COLUMN overlay_x REAL DEFAULT -1")
             db.execSQL("ALTER TABLE photos ADD COLUMN overlay_y REAL DEFAULT -1")
+        }
+        if (oldV < 6) {
+            db.execSQL("ALTER TABLE photos ADD COLUMN is_video INTEGER DEFAULT 0")
         }
     }
 
@@ -61,7 +65,8 @@ data class SimplePhoto(
     val lat: Double,
     val lng: Double,
     val ox: Float,
-    val oy: Float
+    val oy: Float,
+    val isVideo: Boolean = false
 )
 
 enum class TransitionType { FADE, SLIDE_HORIZONTAL, SLIDE_VERTICAL, SCALE }
@@ -133,7 +138,7 @@ object PhotoRepository {
     fun loadCachedPhotos(dbHelper: PhotoDbHelper): List<SimplePhoto> {
         val list = mutableListOf<SimplePhoto>()
         dbHelper.readableDatabase.rawQuery(
-            "SELECT path, width, height, exif_date, lat, lng, overlay_x, overlay_y FROM photos",
+            "SELECT path, width, height, exif_date, lat, lng, overlay_x, overlay_y, is_video FROM photos",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -141,7 +146,7 @@ object PhotoRepository {
                     SimplePhoto(
                         c.getString(0), c.getInt(1), c.getInt(2),
                         c.getLong(3), c.getDouble(4), c.getDouble(5),
-                        c.getFloat(6), c.getFloat(7)
+                        c.getFloat(6), c.getFloat(7), c.getInt(8) == 1
                     )
                 )
             }
@@ -160,12 +165,15 @@ object PhotoRepository {
             c.close()
             if (needsUpdate) {
                 try {
-                    val exif = ExifInterface(file.absolutePath)
-                    val (w, h) = PhotoMetadataExtractor.getImageDimensions(file)
+                    val isVideo = PhotoMetadataExtractor.isVideoFile(file)
+                    val (w, h) = if (isVideo) PhotoMetadataExtractor.getVideoDimensions(file) else PhotoMetadataExtractor.getImageDimensions(file)
                     val exifD = PhotoMetadataExtractor.resolveBestDate(file)
                     val ll = FloatArray(2)
-                    @Suppress("DEPRECATION")
-                    exif.getLatLong(ll)
+                    if (!isVideo) {
+                        val exif = ExifInterface(file.absolutePath)
+                        @Suppress("DEPRECATION")
+                        exif.getLatLong(ll)
+                    }
                     db.insertWithOnConflict(
                         "photos",
                         null,
@@ -177,6 +185,7 @@ object PhotoRepository {
                             put("exif_date", exifD)
                             put("lat", ll[0].toDouble())
                             put("lng", ll[1].toDouble())
+                            put("is_video", if (isVideo) 1 else 0)
                         },
                         SQLiteDatabase.CONFLICT_REPLACE
                     )
@@ -196,31 +205,34 @@ object PhotoRepository {
 
     private fun queryMediaStorePhotos(context: Context): List<File> {
         val files = mutableListOf<File>()
-        val projection = arrayOf(MediaStore.Images.Media.DATA)
+        val uris = listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+        val projection = arrayOf(MediaStore.MediaColumns.DATA)
         val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
+            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
         } else {
-            "${MediaStore.Images.Media.DATA} LIKE ?"
+            "${MediaStore.MediaColumns.DATA} LIKE ?"
         }
         val selectionArgs = arrayOf("%Media/Photoframe%")
-        try {
-            context.contentResolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                selection,
-                selectionArgs,
-                null
-            )?.use { cursor ->
-                val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATA)
-                while (cursor.moveToNext()) {
-                    val path = cursor.getString(dataCol) ?: continue
-                    val file = File(path)
-                    if (file.exists() && file.extension.lowercase() in listOf("jpg", "jpeg", "png")) {
-                        files.add(file)
+        uris.forEach { uri ->
+            try {
+                context.contentResolver.query(
+                    uri,
+                    projection,
+                    selection,
+                    selectionArgs,
+                    null
+                )?.use { cursor ->
+                    val dataCol = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
+                    while (cursor.moveToNext()) {
+                        val path = cursor.getString(dataCol) ?: continue
+                        val file = File(path)
+                        if (file.exists() && PhotoMetadataExtractor.isSupportedMedia(file)) {
+                            files.add(file)
+                        }
                     }
                 }
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
         return files
     }
@@ -232,7 +244,7 @@ object PhotoRepository {
         fun scanRecursive(dir: File) {
             dir.listFiles()?.forEach { f ->
                 if (f.isDirectory) scanRecursive(f)
-                else if (f.isFile && f.extension.lowercase() in listOf("jpg", "jpeg", "png")) files.add(f)
+                else if (f.isFile && PhotoMetadataExtractor.isSupportedMedia(f)) files.add(f)
             }
         }
         if (photoDir.exists()) scanRecursive(photoDir)
@@ -241,6 +253,26 @@ object PhotoRepository {
 }
 
 object PhotoMetadataExtractor {
+    private val IMAGE_EXTS = setOf("jpg", "jpeg", "png")
+    private val VIDEO_EXTS = setOf("mp4", "mov", "mkv")
+
+    fun isVideoFile(file: File): Boolean = file.extension.lowercase() in VIDEO_EXTS
+    fun isSupportedMedia(file: File): Boolean = file.extension.lowercase() in IMAGE_EXTS || isVideoFile(file)
+
+    fun getVideoDimensions(f: File): Pair<Int, Int> {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(f.absolutePath)
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 1920
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 1080
+            val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (rot == 90 || rot == 270) Pair(h, w) else Pair(w, h)
+        } catch (_: Exception) {
+            Pair(1920, 1080)
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
+        }
+    }
     fun selectSmartCorner(bmp: Bitmap, subjectRects: List<Rect>, lastIdx: Int): Alignment {
         val w = bmp.width
         val h = bmp.height

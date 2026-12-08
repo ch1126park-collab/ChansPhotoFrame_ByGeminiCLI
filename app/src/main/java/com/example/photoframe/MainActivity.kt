@@ -25,6 +25,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.VideoView
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -272,7 +273,10 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 fun PhotoFrameScreen(initialSettings: AppSettings, birthCal: Calendar, onSaveSettings: (AppSettings) -> Unit, imageLoader: ImageLoader, isSleepTime: Boolean, isCharging: Boolean, isFlat: Boolean, currentLux: Float, weather: WeatherInfo?, isPersonPresent: Boolean) {
     val context = LocalContext.current
     val requiredPermissions = mutableListOf<String>().apply { 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.READ_MEDIA_IMAGES) else add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add(Manifest.permission.READ_MEDIA_IMAGES)
+            add(Manifest.permission.READ_MEDIA_VIDEO)
+        } else add(Manifest.permission.READ_EXTERNAL_STORAGE)
         add(Manifest.permission.ACCESS_MEDIA_LOCATION)
         add(Manifest.permission.CAMERA)
         add(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -423,8 +427,9 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             }
         } 
     }
+    val isCurrentVideo = currentPhotoFile?.let { PhotoMetadataExtractor.isVideoFile(it) } == true
     LaunchedEffect(photoPool, isLandscape, isRelatedModeActive, settings.isHighlightMode) { if (currentPhotoFile == null && photoPool.isNotEmpty()) changePhoto(1) }
-    LaunchedEffect(effectivePaused, settings, isLandscape) { if (!effectivePaused) { val steps = 100; val stepD = (settings.durationSeconds * 1000L) / steps; while (true) { if (slideProgress >= 1f) { slideProgress = 0f; changePhoto(1) }; delay(stepD); slideProgress += 1f / steps } } }
+    LaunchedEffect(effectivePaused, settings, isLandscape, isCurrentVideo) { if (!effectivePaused && !isCurrentVideo) { val steps = 100; val stepD = (settings.durationSeconds * 1000L) / steps; while (true) { if (slideProgress >= 1f) { slideProgress = 0f; changePhoto(1) }; delay(stepD); slideProgress += 1f / steps } } }
     LaunchedEffect(showUI) { if (showUI) { delay(3000L); showUI = false } }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -438,11 +443,33 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             AnimatedContent(targetState = currentPhotoFile, transitionSpec = { getTransitionSpec(transitionType) }, label = "PhotoTransition", modifier = Modifier.scale(relatedEffectScale)) { file ->
                 Box(Modifier.fillMaxSize()) {
                     if (file != null) {
-                        AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(file).memoryCacheKey(file.absolutePath).build(), contentDescription = null,
-                            modifier = Modifier.fillMaxSize().graphicsLayer {
-                                if (isLongPressing || scale > 1f) { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
-                                else { scaleX = animScale.value; scaleY = animScale.value; translationX = animTranslationX.value; translationY = animTranslationY.value; rotationZ = animRotation.value }
-                            }, contentScale = ContentScale.Fit)
+                        if (PhotoMetadataExtractor.isVideoFile(file)) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    VideoView(ctx).apply {
+                                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                                        setOnPreparedListener { mp ->
+                                            mp.setVolume(0f, 0f)
+                                            mp.isLooping = false
+                                            start()
+                                        }
+                                        setOnCompletionListener { changePhoto(1) }
+                                        setVideoPath(file.absolutePath)
+                                    }
+                                },
+                                update = { vv ->
+                                    if (effectivePaused && vv.isPlaying) vv.pause()
+                                    else if (!effectivePaused && !vv.isPlaying) vv.start()
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(file).memoryCacheKey(file.absolutePath).build(), contentDescription = null,
+                                modifier = Modifier.fillMaxSize().graphicsLayer {
+                                    if (isLongPressing || scale > 1f) { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
+                                    else { scaleX = animScale.value; scaleY = animScale.value; translationX = animTranslationX.value; translationY = animTranslationY.value; rotationZ = animRotation.value }
+                                }, contentScale = ContentScale.Fit)
+                        }
                     }
                 }
             }

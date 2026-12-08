@@ -481,7 +481,8 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             metadata = res
             scope.launch {
                 animScale.snapTo(1f); animTranslationX.snapTo(0f); animTranslationY.snapTo(0f); animRotation.snapTo(0f)
-                when ((0..3).random()) {
+                val startPattern = if (isSwiping) 0 else (0..3).random()
+                when (startPattern) {
                     0 -> { launch { animScale.animateTo(1.15f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) }; launch { animTranslationX.animateTo(50f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
                     1 -> { animScale.snapTo(1.15f); launch { animScale.animateTo(1f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) }; launch { animRotation.animateTo(5f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
                     2 -> { animScale.snapTo(1.1f); animTranslationX.snapTo(-50f); launch { animTranslationX.animateTo(50f, tween(settings.durationSeconds * 1000, easing = LinearEasing)) } }
@@ -643,7 +644,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(file).memoryCacheKey(file.absolutePath).build(), contentDescription = null,
+                            AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(file).memoryCacheKey(file.absolutePath).crossfade(false).build(), contentDescription = null,
                                 modifier = Modifier.fillMaxSize().graphicsLayer {
                                     if (isLongPressing || scale > 1f) { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
                                     else { scaleX = animScale.value; scaleY = animScale.value; translationX = animTranslationX.value; translationY = animTranslationY.value; rotationZ = animRotation.value }

@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 24단계: 스와이프 전환 깜빡임 제거 및 TB371FC(2944×1840) 에뮬레이터 검증
+1. **스와이프 전환 깜빡임 제거 (`MainActivity.kt`)**: 스와이프 직후 `LaunchedEffect(currentPhotoFile)`의 Ken Burns 애니메이션이 `1.0f`에서 부드럽게 시작하도록 고정(`startPattern = 0`)하고 `crossfade(false)`를 적용해 재로드 깜빡임을 제거.
+2. **TB371FC 해상도(`2944×1840`, 280 dpi) 에뮬레이터 선검증 후 태블릿 설치**: `emulator-5554`에서 스와이프 및 `logcat` 오류 0건을 확인한 뒤 `HA1W2BQF` 태블릿에 설치 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 23단계: `pointerInput` 터치 먹통 버그 수정 및 에뮬레이터 선검증
 1. **`pointerInput` 재시작 버그 수정 (`MainActivity.kt`)**: `pointerInput(scale, effectivePaused)`가 터치 직후 `isLongPressing = true`로 인해 코루틴이 취소·재시작되던 문제를 `pointerInput(Unit)` + `rememberUpdatedState`로 해결.
 2. **에뮬레이터(`Tablet_P11`) 선검증 후 태블릿 설치**: `emulator-5554`에서 설치, 탭, 좌우 스와이프 및 `logcat` 오류 0건을 먼저 확인한 뒤 `HA1W2BQF` 태블릿에 설치 완료 (로컬 Git 커밋만 수행).

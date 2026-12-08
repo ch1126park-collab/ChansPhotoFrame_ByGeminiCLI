@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 13단계: 폴더 그리드 현재 항목 강조 표시
+1. **현재 미디어 강조 (`PhotoFrameComponents.kt`, `MainActivity.kt`)**: `FolderGalleryDialog`에 `currentPath`를 전달하여 현재 재생 중인 사진/동영상 썸네일에 금색(`#FFD700`) 3.dp 테두리와 좌측 상단 `현재` 배지를 표시.
+2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 12단계: 핀치 인(두 손가락 축소) 폴더 썸네일 보기
 1. **핀치 인 제스처 연동 (`MainActivity.kt`)**: 두 손가락으로 축소(`scale < 0.8f`) 시 슬라이드쇼를 일시정지하고 현재 미디어가 속한 폴더의 전체 사진/동영상을 그리드로 표시.
 2. **폴더 썸네일 그리드 (`FolderGalleryDialog`, `PhotoFrameComponents.kt`)**: `LazyVerticalGrid` 기반 썸네일 목록(동영상 재생 아이콘 배지 포함)을 제공하며, 항목 선택 시 즉시 해당 미디어로 전환 후 슬라이드쇼 재개.

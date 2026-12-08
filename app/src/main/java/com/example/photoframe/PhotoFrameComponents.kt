@@ -9,6 +9,7 @@ import android.webkit.WebViewClient
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -229,6 +230,7 @@ fun MemoryBadge(isHighlight: Boolean, modifier: Modifier = Modifier) {
 fun FolderGalleryDialog(
     folderName: String,
     photos: List<SimplePhoto>,
+    currentPath: String?,
     onSelect: (SimplePhoto) -> Unit,
     onClose: () -> Unit
 ) {
@@ -261,10 +263,15 @@ fun FolderGalleryDialog(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(photos, key = { it.path }) { photo ->
+                        val isCurrent = photo.path == currentPath
                         Box(
                             modifier = Modifier
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(8.dp))
+                                .then(
+                                    if (isCurrent) Modifier.border(3.dp, Color(0xFFFFD700), RoundedCornerShape(8.dp))
+                                    else Modifier
+                                )
                                 .background(Color.DarkGray)
                                 .clickable { onSelect(photo) }
                         ) {
@@ -274,6 +281,21 @@ fun FolderGalleryDialog(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            if (isCurrent) {
+                                Surface(
+                                    color = Color(0xFFFFD700),
+                                    shape = RoundedCornerShape(4.dp),
+                                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                                ) {
+                                    Text(
+                                        text = "현재",
+                                        color = Color.Black,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                             if (photo.isVideo) {
                                 Icon(
                                     imageVector = Icons.Default.PlayCircleOutline,

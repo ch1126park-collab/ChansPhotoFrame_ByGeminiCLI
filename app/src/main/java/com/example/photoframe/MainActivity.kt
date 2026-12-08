@@ -560,6 +560,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             FolderGalleryDialog(
                 folderName = File(parentDir ?: "").name.ifEmpty { "폴더" },
                 photos = folderPhotos,
+                currentPath = currentPhotoFile?.absolutePath,
                 onSelect = { selected ->
                     currentPhotoFile = File(selected.path)
                     slideProgress = 0f

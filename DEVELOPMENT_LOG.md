@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-08
+### 🛠️ 31단계: 스와이프 전환 시 `EnterTransition.None` 보장
+1. **전환 효과 완전 제거 (`MainActivity.kt`)**: `AnimatedContent`의 `transitionSpec`에서 `isSwiping || lastTransitionWasSwipe`를 함께 확인해 스와이프 전환 직후 기존 슬라이드/페이드/회전 효과가 개입하지 않고 줌인만 적용되도록 보완.
+2. **빌드 & 에뮬레이터 검증**: `.\gradlew.bat assembleDebug --offline` 성공 및 `emulator-5554` 재설치·실행 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 30단계: 상단 음소거 빠른 토글 & 스와이프 후 줌인 전용 전환
 1. **상단 컨트롤 바 음소거 토글 (`MainActivity.kt`)**: 상단 바에 `VolumeOff` / `VolumeUp` 아이콘 버튼을 추가해 설정 창 없이 즉시 동영상 음소거를 전환할 수 있도록 개선.
 2. **스와이프 후 줌인 전용 애니메이션 (`lastTransitionWasSwipe`)**: 드래그로 이전/다음 사진 전환 시 `lastTransitionWasSwipe` 플래그를 통해 회전/이동 없이 나타난 그대로 부드럽게 줌인(`1.0f → 1.15f`)만 적용되도록 수정.

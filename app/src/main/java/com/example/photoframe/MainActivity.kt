@@ -630,7 +630,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                 AnimatedContent(
                     targetState = currentPhotoFile,
                     transitionSpec = {
-                        if (isSwiping) EnterTransition.None togetherWith ExitTransition.None
+                        if (isSwiping || lastTransitionWasSwipe) EnterTransition.None togetherWith ExitTransition.None
                         else getTransitionSpec(transitionType)
                     },
                     label = "PhotoTransition",

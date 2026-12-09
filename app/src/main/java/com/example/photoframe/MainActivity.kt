@@ -308,15 +308,15 @@ fun PhotoFrameScreen(initialSettings: AppSettings, birthCal: Calendar, onSaveSet
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         if (permissionsGranted) {
-            if (isStandby) StandbyScreen(isSleepTime, !isCharging, isFlat, isAutoNightActive, isPresenceStandby)
-            else {
-                PhotoSlideshow(settings, birthCal, { isSettingsOpen = true }, {
-                    val updated = settings.copy(isVideoMuted = !settings.isVideoMuted)
-                    settings = updated
-                    onSaveSettings(updated)
-                }, resetTrigger, imageLoader, weather)
-                if (isSettingsOpen) SettingsDialog(settings, { settings = it; onSaveSettings(it) }, { isSettingsOpen = false }, { resetTrigger++ })
+            PhotoSlideshow(settings, birthCal, { isSettingsOpen = true }, {
+                val updated = settings.copy(isVideoMuted = !settings.isVideoMuted)
+                settings = updated
+                onSaveSettings(updated)
+            }, resetTrigger, imageLoader, weather)
+            if (isStandby) {
+                SleepNoticeBanner(isSleepTime, !isCharging, isFlat, isAutoNightActive, isPresenceStandby, modifier = Modifier.align(Alignment.BottomCenter))
             }
+            if (isSettingsOpen) SettingsDialog(settings, { settings = it; onSaveSettings(it) }, { isSettingsOpen = false }, { resetTrigger++ })
         } else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("권한 필요 (저장공간, 카메라)", color = Color.White) }
     }
 }
@@ -603,7 +603,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                         }
                     }
                 }
-                .transformable(state = transformState, enabled = effectivePaused || scale > 1f)
+                .transformable(state = transformState, enabled = true)
         ) {
             val widthPx = constraints.maxWidth.toFloat()
             Box(modifier = Modifier.fillMaxSize()) {

@@ -54,26 +54,29 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-fun StandbyScreen(isSleep: Boolean, isNotCharging: Boolean, isFlat: Boolean, isDark: Boolean, isNoPerson: Boolean) {
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val icon = when {
-                isSleep -> Icons.Default.NightsStay
-                isDark -> Icons.Default.Brightness4
-                isNoPerson -> Icons.Default.PersonOff
-                isNotCharging -> Icons.Default.BatteryAlert
-                else -> Icons.Default.StayCurrentPortrait
-            }
-            Icon(icon, null, tint = Color.Gray.copy(alpha = 0.5f), modifier = Modifier.size(64.dp))
-            Spacer(Modifier.height(16.dp))
-            val statusText = when {
-                isSleep -> "취침 모드"
-                isDark -> "야간 모드 (주변 어두움)"
-                isNoPerson -> "에너지 절약 모드 (사람 없음)"
-                isNotCharging -> "충전기 연결 필요"
-                else -> "보관 모드 (바닥)"
-            }
-            Text(statusText, color = Color.Gray.copy(alpha = 0.5f), fontSize = 20.sp)
+fun SleepNoticeBanner(isSleep: Boolean, isNotCharging: Boolean, isFlat: Boolean, isDark: Boolean, isNoPerson: Boolean, modifier: Modifier = Modifier) {
+    val (icon, reason) = when {
+        isSleep -> Icons.Default.NightsStay to "취침 시간"
+        isDark -> Icons.Default.Brightness4 to "주변 어두움"
+        isNoPerson -> Icons.Default.PersonOff to "사람 없음"
+        isNotCharging -> Icons.Default.BatteryAlert to "충전기 미연결"
+        isFlat -> Icons.Default.StayCurrentPortrait to "바닥에 놓임"
+        else -> return
+    }
+    Surface(
+        modifier = modifier.systemBarsPadding().padding(bottom = 16.dp),
+        color = Color.Black.copy(alpha = 0.7f),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("$reason · 잠시 후 화면이 꺼집니다", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
         }
     }
 }

@@ -2,6 +2,12 @@
 
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
+## 📅 2026-12-09
+### 🛠️ 33단계: 대기 화면을 작은 안내 배너로 교체 & 핀치 인 폴더 보기 버그 수정
+1. **`SleepNoticeBanner` 교체 (`PhotoFrameComponents.kt`, `MainActivity.kt`)**: 화면 켜짐 조건 미충족 시 전체 검은 대기 화면(`StandbyScreen`)으로 덮지 않고 사진 슬라이드쇼를 유지하며, 하단 중앙에 작은 안내 배너(`"... · 잠시 후 화면이 꺼집니다"`)만 표시해 태블릿 기본 Sleep Timeout에 따라 자동 꺼짐.
+2. **핀치 인(`scale < 0.8f`) 버그 수정 (`MainActivity.kt`)**: `transformable`의 `enabled`를 `true`로 변경해 일반 재생 중에도 두 손가락 핀치 인으로 폴더 썸네일 그리드가 정상 열리도록 수정.
+3. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ## 📅 2026-12-08
 ### 🛠️ 32단계: 동영상 재생 위치 탐색 시크바 추가
 1. **동영상 탐색 시크바 (`MainActivity.kt`)**: 동영상 재생 중 화면을 탭해 `showUI`가 켜졌을 때 하단에 `Slider` 및 현재/총 시간(`mm:ss`)을 표시하고, `activeVideoView?.seekTo(...)`로 즉시 구간 이동이 가능하도록 구현.

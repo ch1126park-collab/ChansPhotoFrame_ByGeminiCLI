@@ -4,10 +4,13 @@
     [string]$TargetRoot = "",
     [string]$SourceRoot = "",
     [switch]$ResetState,
-    [string]$StateFile = "$PSScriptRoot\sync_exif_gps_done.txt"
+    [string]$StateFile = "$PSScriptRoot\sync_exif_gps_done.txt",
+    [string]$LogFile = "$PSScriptRoot\sync_exif_gps_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
 )
 
 Add-Type -AssemblyName System.Drawing
+Start-Transcript -Path $LogFile -Append | Out-Null
+try {
 
 if ($ResetState -and (Test-Path $StateFile)) {
     Remove-Item -Path $StateFile -Force
@@ -172,3 +175,7 @@ Write-Host "원본 매칭 실패: $noSourceMatch"
 Write-Host "원본에도 GPS 없음: $sourceNoGps"
 Write-Host "GPS 주입 $(if ($DryRun) { '예정' } else { '완료' }): $updatedCount"
 Write-Host "오류: $errorCount"
+Write-Host "로그 파일: $LogFile" -ForegroundColor Gray
+} finally {
+    Stop-Transcript | Out-Null
+}

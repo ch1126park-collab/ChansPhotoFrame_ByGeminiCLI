@@ -396,6 +396,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     val faceDetector = remember { FaceDetection.getClient(FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).build()) }
     val objectDetector = remember { ObjectDetection.getClient(ObjectDetectorOptions.Builder().setDetectorMode(ObjectDetectorOptions.SINGLE_IMAGE_MODE).enableMultipleObjects().build()) }
     var lastCornerIndex by remember { mutableStateOf(0) }
+    val metadataCache = remember { java.util.concurrent.ConcurrentHashMap<String, PhotoMetadata>() }
 
     val scope = rememberCoroutineScope()
 
@@ -466,7 +467,14 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             refillUpcoming(filtered, currentPoolIndex)
             currentPhotoFile = File(nextPhoto.path); transitionType = TransitionType.values().random(); slideProgress = 0f
             scale = 1f; offset = Offset.Zero
-            upcomingPhotos.firstOrNull()?.let { imageLoader.enqueue(ImageRequest.Builder(context).data(File(it.path)).size(2000).build()) }
+            upcomingPhotos.firstOrNull()?.let {
+                imageLoader.enqueue(
+                    ImageRequest.Builder(context)
+                        .data(File(it.path))
+                        .memoryCacheKey(it.path)
+                        .build()
+                )
+            }
             
             val edges = listOf(Alignment.BottomCenter, Alignment.TopCenter, Alignment.CenterStart, Alignment.CenterEnd)
             progressAlignment = edges.random()
@@ -481,13 +489,14 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
 
     LaunchedEffect(currentPhotoFile) { 
         currentPhotoFile?.let { f -> 
-            val res = withContext(Dispatchers.IO) {
+            val cached = metadataCache[f.absolutePath]
+            val res = cached ?: withContext(Dispatchers.IO) {
                 val baseMeta = PhotoMetadataExtractor.extractEnhancedMetadata(context, f, birthCal)
                 val photoInPool = photoPool.find { it.path == f.absolutePath }
                 val savedOffset = if (photoInPool != null && photoInPool.ox != -1f) Offset(photoInPool.ox, photoInPool.oy) else Offset(-1f, -1f)
                 var align = Alignment.BottomStart; var tColor = Color.Black.copy(alpha = 0.6f); var txtColor = Color.White
                 try {
-                    val req = ImageRequest.Builder(context).data(f).size(500).allowHardware(false).build()
+                    val req = ImageRequest.Builder(context).data(f).size(300).allowHardware(false).build()
                     val r = imageLoader.execute(req)
                     if (r is SuccessResult) {
                         val bmp = r.drawable.toBitmap()
@@ -503,7 +512,9 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                         txtColor = if (AndroidColor.red(dominant) * 0.299 + AndroidColor.green(dominant) * 0.587 + AndroidColor.blue(dominant) * 0.114 > 150) Color.Black else Color.White
                     }
                 } catch(e:Exception) { }
-                baseMeta.copy(detectedAlignment = align, themeColor = tColor, textColor = txtColor, manualOffset = savedOffset)
+                baseMeta.copy(detectedAlignment = align, themeColor = tColor, textColor = txtColor, manualOffset = savedOffset).also {
+                    metadataCache[f.absolutePath] = it
+                }
             }
             metadata = res
             scope.launch {

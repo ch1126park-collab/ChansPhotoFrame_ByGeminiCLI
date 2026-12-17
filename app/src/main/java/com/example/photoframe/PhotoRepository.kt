@@ -25,6 +25,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class PhotoDbHelper(context: Context) : SQLiteOpenHelper(context, "photos.db", null, 6) {
@@ -264,6 +265,7 @@ object PhotoRepository {
 object PhotoMetadataExtractor {
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png")
     private val VIDEO_EXTS = setOf("mp4", "mov", "mkv")
+    private val geocodeCache = ConcurrentHashMap<String, Pair<String?, String>>()
 
     fun isVideoFile(file: File): Boolean = file.extension.lowercase() in VIDEO_EXTS
     fun isSupportedMedia(file: File): Boolean = file.extension.lowercase() in IMAGE_EXTS || isVideoFile(file)
@@ -392,17 +394,25 @@ object PhotoMetadataExtractor {
         if (exif.getLatLong(ll)) {
             lat = ll[0].toDouble()
             lng = ll[1].toDouble()
-            loc = "위치 확인중..."
-            if (Geocoder.isPresent()) {
-                try {
-                    @Suppress("DEPRECATION")
-                    val addr = Geocoder(context, Locale.KOREA).getFromLocation(lat, lng, 1)
-                    if (!addr.isNullOrEmpty()) {
-                        val a = addr[0]
-                        city = a.locality ?: a.adminArea
-                        loc = listOfNotNull(a.countryName, city, a.subLocality, a.thoroughfare).joinToString("/")
+            val geoKey = "%.3f,%.3f".format(Locale.US, lat, lng)
+            val cachedGeo = geocodeCache[geoKey]
+            if (cachedGeo != null) {
+                city = cachedGeo.first
+                loc = cachedGeo.second
+            } else {
+                loc = "위치 확인중..."
+                if (Geocoder.isPresent()) {
+                    try {
+                        @Suppress("DEPRECATION")
+                        val addr = Geocoder(context, Locale.KOREA).getFromLocation(lat, lng, 1)
+                        if (!addr.isNullOrEmpty()) {
+                            val a = addr[0]
+                            city = a.locality ?: a.adminArea
+                            loc = listOfNotNull(a.countryName, city, a.subLocality, a.thoroughfare).joinToString("/")
+                            geocodeCache[geoKey] = Pair(city, loc)
+                        }
+                    } catch (_: Exception) {
                     }
-                } catch (_: Exception) {
                 }
             }
         }

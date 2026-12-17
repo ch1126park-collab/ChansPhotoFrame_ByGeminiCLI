@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-17
+### 🛠️ 35단계: 다음 사진 전환 버벅임 개선 (캐싱 및 프리패칭 최적화)
+1. **`Geocoder` 및 메타데이터 메모리 캐시 (`PhotoRepository.kt`, `MainActivity.kt`)**: 위경도(`%.3f,%.3f`) 기반 `geocodeCache`와 사진별 `metadataCache`를 도입해 동일 장소·재방문 사진의 네트워크/ML Kit 중복 연산 제거.
+2. **프리패칭 `memoryCacheKey` 일치 및 분석 해상도 축소 (`MainActivity.kt`)**: 다음 사진 프리패칭 시 본 화면 `AsyncImage`와 동일한 `memoryCacheKey`를 사용해 메모리 캐시 히트율을 높이고, ML Kit/Palette 분석용 비트맵 크기를 `500px → 300px`로 축소해 연산 부하 경감.
+3. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 34단계: 센서·충전 상태 주기적 1회성 확인으로 CPU 최적화
 1. **실시간 센서 리스너 제거 (`MainActivity.kt`, `AutoStartService.kt`)**: 상시 `registerListener` 대신 15초(`MainActivity`) / 30초(`AutoStartService`) 주기로만 가속도·조도 센서를 1회성으로 읽고 즉시 `unregisterListener`하도록 개선해 CPU 및 배터리 소모 대폭 절감.
 2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).

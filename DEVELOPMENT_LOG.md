@@ -2,6 +2,12 @@
 
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
+## 📅 2026-12-18
+### 🛠️ 37단계: `sync_exif_gps.ps1` 로그·체크포인트·초기화·오류 개선
+1. **100장 단위 진행 로그 & GPS 주입 로그**: 100장마다 진행 현황(`[진행]`)을 출력하고, GPS 주입 시 대상/원본 경로(`[주입 완료]`)를 출력하도록 개선.
+2. **기처리 파일 목록(`sync_exif_gps_done.txt`) & `-ResetState`**: 이미 처리한 파일을 기록해 재실행 시 건너뛰며, `-ResetState` 옵션으로 목록 초기화 가능.
+3. **`FromStream(..., $false, $false)` 적용**: GDI+ 픽셀 전체 검증을 생략해 `Invalid SOS parameters for sequential JPEG` 경고를 줄이고 속도를 개선했으며, 예외 발생 시 정확한 파일 경로를 출력.
+
 ## 📅 2026-12-17
 ### 🛠️ 36단계: 리사이즈 사진 GPS EXIF 일괄 주입 스크립트 (`scripts/sync_exif_gps.ps1`)
 1. **원본 GPS 동기화 스크립트 작성 (`scripts/sync_exif_gps.ps1`)**: `E:\사진_동영상` 원본 사진과 `C:\디지털액자_다찬재` 리사이즈 사진(`re_*.jpg`)을 파일명으로 매칭해, 리사이즈 시 누락된 GPS EXIF(`0x0000..0x001F`)를 주입하는 PowerShell 스크립트 작성 (`-DryRun`, `-Limit`, `-SourceRoot`, `-TargetRoot` 지원).

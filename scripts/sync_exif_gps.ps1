@@ -2,10 +2,23 @@
     [switch]$DryRun,
     [int]$Limit = 0,
     [string]$TargetRoot = "",
-    [string]$SourceRoot = ""
+    [string]$SourceRoot = "",
+    [switch]$ResetState,
+    [string]$StateFile = "$PSScriptRoot\sync_exif_gps_done.txt"
 )
 
 Add-Type -AssemblyName System.Drawing
+
+if ($ResetState -and (Test-Path $StateFile)) {
+    Remove-Item -Path $StateFile -Force
+    Write-Host "[초기화] 처리 완료 목록($StateFile)을 삭제했습니다." -ForegroundColor Yellow
+}
+
+$processedSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+if (Test-Path $StateFile) {
+    Get-Content -Path $StateFile | Where-Object { $_ -ne "" } | ForEach-Object { [void]$processedSet.Add($_) }
+    Write-Host "[상태 로드] 이미 처리된 파일 $($processedSet.Count)개를 건너뜁니다." -ForegroundColor Gray
+}
 
 $pairs = if ($TargetRoot -and $SourceRoot) {
     @(@{ Source = $SourceRoot; Target = $TargetRoot })
@@ -17,11 +30,22 @@ $pairs = if ($TargetRoot -and $SourceRoot) {
 }
 
 $totalScanned = 0
+$skippedDone = 0
 $alreadyHasGps = 0
 $noSourceMatch = 0
 $sourceNoGps = 0
 $updatedCount = 0
 $errorCount = 0
+
+function Open-ImageFast([string]$path) {
+    $fs = [System.IO.File]::OpenRead($path)
+    try {
+        return @{ Stream = $fs; Image = [System.Drawing.Image]::FromStream($fs, $false, $false) }
+    } catch {
+        $fs.Dispose()
+        throw
+    }
+}
 
 foreach ($pair in $pairs) {
     $srcRoot = $pair.Source
@@ -44,10 +68,23 @@ foreach ($pair in $pairs) {
     Write-Host "[처리] 리사이즈 폴더 스캔 중: $dstRoot" -ForegroundColor Cyan
     $targets = Get-ChildItem -Path $dstRoot -Recurse -File -Include re_*.jpg, re_*.jpeg, re_*.JPG, re_*.JPEG
     if ($Limit -gt 0) { $targets = $targets | Select-Object -First $Limit }
-    foreach ($file in $targets) {
-        $totalScanned++
-        $baseNoPrefix = ($file.BaseName -replace '^re_', '').ToLowerInvariant()
+    $targetTotal = @($targets).Count
+    $idx = 0
 
+    foreach ($file in $targets) {
+        $idx++
+        $totalScanned++
+
+        if ($idx % 100 -eq 0 -or $idx -eq $targetTotal) {
+            Write-Host "[진행] $idx / $targetTotal (주입: $updatedCount, 이미GPS: $alreadyHasGps, 기처리건너뜀: $skippedDone, 오류: $errorCount)" -ForegroundColor DarkCyan
+        }
+
+        if ($processedSet.Contains($file.FullName)) {
+            $skippedDone++
+            continue
+        }
+
+        $baseNoPrefix = ($file.BaseName -replace '^re_', '').ToLowerInvariant()
         $srcPath = $null
         if ($sourceMap.ContainsKey($baseNoPrefix)) {
             $srcPath = $sourceMap[$baseNoPrefix]
@@ -62,34 +99,33 @@ foreach ($pair in $pairs) {
 
         if (-not $srcPath) {
             $noSourceMatch++
+            if (-not $DryRun) { Add-Content -Path $StateFile -Value $file.FullName }
             continue
         }
 
-        $dstImg = $null
-        $srcImg = $null
+        $dstWrap = $null
+        $srcWrap = $null
         try {
-            $dstImg = [System.Drawing.Image]::FromFile($file.FullName)
-            $hasGps = $dstImg.PropertyIdList -contains 0x0002
-            if ($hasGps) {
+            $dstWrap = Open-ImageFast $file.FullName
+            $dstImg = $dstWrap.Image
+            if ($dstImg.PropertyIdList -contains 0x0002) {
                 $alreadyHasGps++
-                $dstImg.Dispose()
+                if (-not $DryRun) { Add-Content -Path $StateFile -Value $file.FullName }
                 continue
             }
 
-            $srcImg = [System.Drawing.Image]::FromFile($srcPath)
+            $srcWrap = Open-ImageFast $srcPath
+            $srcImg = $srcWrap.Image
             $gpsProps = $srcImg.PropertyItems | Where-Object { $_.Id -ge 0x0000 -and $_.Id -le 0x001F }
             if (-not $gpsProps -or ($gpsProps.Id -notcontains 0x0002)) {
                 $sourceNoGps++
-                $srcImg.Dispose()
-                $dstImg.Dispose()
+                if (-not $DryRun) { Add-Content -Path $StateFile -Value $file.FullName }
                 continue
             }
 
             if ($DryRun) {
                 $updatedCount++
-                Write-Host "[주입 대상] $($file.FullName) <- $srcPath" -ForegroundColor Yellow
-                $srcImg.Dispose()
-                $dstImg.Dispose()
+                Write-Host "[주입 예정] $($file.FullName) <- $srcPath" -ForegroundColor Yellow
                 continue
             }
 
@@ -104,24 +140,33 @@ foreach ($pair in $pairs) {
 
             $lastWrite = $file.LastWriteTime
             $dstImg.Save($tmpPath, $jpegCodec, $encParams)
-            $srcImg.Dispose(); $srcImg = $null
-            $dstImg.Dispose(); $dstImg = $null
+            $srcWrap.Image.Dispose(); $srcWrap.Stream.Dispose(); $srcWrap = $null
+            $dstWrap.Image.Dispose(); $dstWrap.Stream.Dispose(); $dstWrap = $null
 
             Move-Item -Path $tmpPath -Destination $file.FullName -Force
             (Get-Item $file.FullName).LastWriteTime = $lastWrite
+            Add-Content -Path $StateFile -Value $file.FullName
             $updatedCount++
+            Write-Host "[주입 완료] $($file.FullName) <- $srcPath" -ForegroundColor Green
         } catch {
             $errorCount++
-            Write-Warning "실패: $($file.FullName) - $($_.Exception.Message)"
+            Write-Warning "[오류] $($file.FullName) (원본: $srcPath) - $($_.Exception.Message)"
         } finally {
-            if ($srcImg) { $srcImg.Dispose() }
-            if ($dstImg) { $dstImg.Dispose() }
+            if ($srcWrap) {
+                if ($srcWrap.Image) { $srcWrap.Image.Dispose() }
+                if ($srcWrap.Stream) { $srcWrap.Stream.Dispose() }
+            }
+            if ($dstWrap) {
+                if ($dstWrap.Image) { $dstWrap.Image.Dispose() }
+                if ($dstWrap.Stream) { $dstWrap.Stream.Dispose() }
+            }
         }
     }
 }
 
 Write-Host "`n=== 완료 요약 ($(if ($DryRun) { 'DryRun' } else { '실제 반영' })) ===" -ForegroundColor Green
 Write-Host "전체 re_* 스캔: $totalScanned"
+Write-Host "기처리 건너뜀: $skippedDone"
 Write-Host "이미 GPS 있음 (건너뜀): $alreadyHasGps"
 Write-Host "원본 매칭 실패: $noSourceMatch"
 Write-Host "원본에도 GPS 없음: $sourceNoGps"

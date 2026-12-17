@@ -95,10 +95,6 @@ class AutoStartService : Service(), SensorEventListener {
             status == BatteryManager.BATTERY_STATUS_FULL
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.also {
-            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
-        }
-
         handler.post(checkRunnable)
     }
 
@@ -118,10 +114,9 @@ class AutoStartService : Service(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent?) {
         if (event?.sensor?.type == Sensor.TYPE_ACCELEROMETER) {
             val newFlat = abs(event.values[2]) > 9.0 && abs(event.values[0]) < 2.0 && abs(event.values[1]) < 2.0
-            if (newFlat != isFlat) {
-                isFlat = newFlat
-                evaluateAndLaunch()
-            }
+            isFlat = newFlat
+            sensorManager?.unregisterListener(this, event.sensor)
+            evaluateAndLaunch()
         }
     }
 
@@ -131,6 +126,9 @@ class AutoStartService : Service(), SensorEventListener {
 
     private fun evaluateAndLaunch() {
         if (isMainActivityForeground) return
+        sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.also {
+            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+        }
         if (isSleepTime() || !isCharging || isFlat) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return
 

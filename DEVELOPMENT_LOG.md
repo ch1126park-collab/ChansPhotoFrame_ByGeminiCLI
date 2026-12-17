@@ -2,6 +2,11 @@
 
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
+## 📅 2026-12-17
+### 🛠️ 34단계: 센서·충전 상태 주기적 1회성 확인으로 CPU 최적화
+1. **실시간 센서 리스너 제거 (`MainActivity.kt`, `AutoStartService.kt`)**: 상시 `registerListener` 대신 15초(`MainActivity`) / 30초(`AutoStartService`) 주기로만 가속도·조도 센서를 1회성으로 읽고 즉시 `unregisterListener`하도록 개선해 CPU 및 배터리 소모 대폭 절감.
+2. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ## 📅 2026-12-09
 ### 🛠️ 33단계: 대기 화면을 작은 안내 배너로 교체 & 핀치 인 폴더 보기 버그 수정
 1. **`SleepNoticeBanner` 교체 (`PhotoFrameComponents.kt`, `MainActivity.kt`)**: 화면 켜짐 조건 미충족 시 전체 검은 대기 화면(`StandbyScreen`)으로 덮지 않고 사진 슬라이드쇼를 유지하며, 하단 중앙에 작은 안내 배너(`"... · 잠시 후 화면이 꺼집니다"`)만 표시해 태블릿 기본 Sleep Timeout에 따라 자동 꺼짐.

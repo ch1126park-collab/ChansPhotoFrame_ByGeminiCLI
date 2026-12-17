@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                LaunchedEffect(Unit) { while (true) { isSleepTime = checkIsSleepTime(); updateSystemKeepScreenOn(); delay(60000L) } }
+                LaunchedEffect(Unit) { while (true) { refreshDeviceConditions(); delay(15000L) } }
                 val initialSettings = remember { AppSettings(
                     prefs.getBoolean("is_shuffle", true),
                     prefs.getInt("duration_seconds", 10),
@@ -246,19 +246,34 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             isCharging = s == BatteryManager.BATTERY_STATUS_CHARGING || s == BatteryManager.BATTERY_STATUS_FULL; updateSystemKeepScreenOn()
         }
     }
-    override fun onResume() { 
+    override fun onResume() {
         super.onResume()
         AutoStartService.isMainActivityForeground = true
-        sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.also { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
-        sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT)?.also { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        refreshDeviceConditions()
     }
     override fun onPause() { super.onPause(); AutoStartService.isMainActivityForeground = false; sensorManager?.unregisterListener(this) }
     override fun onDestroy() { super.onDestroy(); unregisterReceiver(powerReceiver) }
-    override fun onSensorChanged(event: SensorEvent?) { 
+    override fun onSensorChanged(event: SensorEvent?) {
         when (event?.sensor?.type) {
-            Sensor.TYPE_ACCELEROMETER -> { isFlat = abs(event.values[2]) > 9.0 && abs(event.values[0]) < 2.0 && abs(event.values[1]) < 2.0; updateSystemKeepScreenOn() }
-            Sensor.TYPE_LIGHT -> { currentLux = event.values[0] }
+            Sensor.TYPE_ACCELEROMETER -> {
+                isFlat = abs(event.values[2]) > 9.0 && abs(event.values[0]) < 2.0 && abs(event.values[1]) < 2.0
+                updateSystemKeepScreenOn()
+                sensorManager?.unregisterListener(this, event.sensor)
+            }
+            Sensor.TYPE_LIGHT -> {
+                currentLux = event.values[0]
+                sensorManager?.unregisterListener(this, event.sensor)
+            }
         }
+    }
+    fun refreshDeviceConditions() {
+        val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val s = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        isCharging = s == BatteryManager.BATTERY_STATUS_CHARGING || s == BatteryManager.BATTERY_STATUS_FULL
+        isSleepTime = checkIsSleepTime()
+        updateSystemKeepScreenOn()
+        sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.also { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT)?.also { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
     }
     override fun onAccuracyChanged(s: Sensor?, a: Int) {}
     private fun checkIsSleepTime(): Boolean = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) in 1..5

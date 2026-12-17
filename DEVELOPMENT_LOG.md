@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-17
+### 🛠️ 36단계: 리사이즈 사진 GPS EXIF 일괄 주입 스크립트 (`scripts/sync_exif_gps.ps1`)
+1. **원본 GPS 동기화 스크립트 작성 (`scripts/sync_exif_gps.ps1`)**: `E:\사진_동영상` 원본 사진과 `C:\디지털액자_다찬재` 리사이즈 사진(`re_*.jpg`)을 파일명으로 매칭해, 리사이즈 시 누락된 GPS EXIF(`0x0000..0x001F`)를 주입하는 PowerShell 스크립트 작성 (`-DryRun`, `-Limit`, `-SourceRoot`, `-TargetRoot` 지원).
+2. **Global `AGENTS.md` 토큰 절약 규칙 추가**: 대량 반복 작업은 독립 스크립트로 제공해 토큰 소비를 최소화하도록 규칙 기록.
+
 ### 🛠️ 35단계: 다음 사진 전환 버벅임 개선 (캐싱 및 프리패칭 최적화)
 1. **`Geocoder` 및 메타데이터 메모리 캐시 (`PhotoRepository.kt`, `MainActivity.kt`)**: 위경도(`%.3f,%.3f`) 기반 `geocodeCache`와 사진별 `metadataCache`를 도입해 동일 장소·재방문 사진의 네트워크/ML Kit 중복 연산 제거.
 2. **프리패칭 `memoryCacheKey` 일치 및 분석 해상도 축소 (`MainActivity.kt`)**: 다음 사진 프리패칭 시 본 화면 `AsyncImage`와 동일한 `memoryCacheKey`를 사용해 메모리 캐시 히트율을 높이고, ML Kit/Palette 분석용 비트맵 크기를 `500px → 300px`로 축소해 연산 부하 경감.

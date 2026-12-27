@@ -414,10 +414,17 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         ).also { voiceAssistantRef.value = it }
     }
     val wakeWordManager = remember {
-        WakeWordManager(context = context) {
-            isVoiceListening = true
-            voiceAssistantRef.value?.startListening()
-        }
+        WakeWordManager(
+            context = context,
+            onWakeWordDetected = {
+                isVoiceListening = true
+                voiceAssistantRef.value?.speak("네, 말씀하세요.")
+            },
+            onCommandDetected = { cmd ->
+                isVoiceListening = false
+                onVoiceAction.value(cmd)
+            }
+        )
     }
     LaunchedEffect(settings.isWakeWordEnabled) {
         if (settings.isWakeWordEnabled) wakeWordManager.start() else wakeWordManager.stop()
@@ -589,8 +596,8 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         } 
     }
     val isCurrentVideo = currentPhotoFile?.let { PhotoMetadataExtractor.isVideoFile(it) } == true
-    LaunchedEffect(isCurrentVideo, settings.isVideoMuted, isVoiceListening) {
-        wakeWordManager.setPaused((isCurrentVideo && !settings.isVideoMuted) || isVoiceListening)
+    LaunchedEffect(isCurrentVideo, settings.isVideoMuted) {
+        wakeWordManager.setPaused(isCurrentVideo && !settings.isVideoMuted)
     }
     var activeVideoView by remember { mutableStateOf<VideoView?>(null) }
     LaunchedEffect(photoPool, isLandscape, isRelatedModeActive, settings.isHighlightMode) { if (currentPhotoFile == null && photoPool.isNotEmpty()) changePhoto(1) }
@@ -870,7 +877,12 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
                 IconButton(onClick = { isPaused = !isPaused }) { Icon(if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, null, tint = Color.White) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = {
-                        if (isVoiceListening) voiceAssistant.stopListening() else voiceAssistant.startListening()
+                        if (wakeWordManager.hasOfflineModel) {
+                            isVoiceListening = !isVoiceListening
+                            if (isVoiceListening) wakeWordManager.startCommandMode()
+                        } else {
+                            if (isVoiceListening) voiceAssistant.stopListening() else voiceAssistant.startListening()
+                        }
                     }) {
                         Icon(
                             Icons.Default.Mic,

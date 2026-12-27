@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-27
+### 🛠️ 44단계: Vosk 오프라인 음성 명령 직접 처리 (Google 앱 불필요)
+1. **명령 모드 통합 (`WakeWordManager.kt`, `MainActivity.kt`)**: `"헤이 찬찬"` 호출어 감지 또는 상단 마이크 버튼 클릭 시 Vosk 오프라인 모델이 직접 명령 모드(`isCommandMode`)로 전환되어 `"이전"`, `"다음"`, `"어디"`, `"언제"` 키워드를 인식하고 콜백(`onCommandDetected`)을 실행하도록 확장.
+2. **태블릿 실기기 모델 배치**: `vosk-model-small-ko-0.22`를 `/sdcard/Android/data/com.example.photoframe/files/model-ko`에 배치 완료.
+3. **빌드 & 실기기 설치 & 푸시**: `.\gradlew.bat assembleDebug --offline` 성공, `HA1W2BQF` 태블릿 설치·실행 및 `origin/master` 푸시 완료.
+
 ### 🛠️ 43단계: `vosk-android` 오프라인 호출어("헤이 찬찬") 실제 연동
 1. **의존성 추가 (`app/build.gradle`)**: `com.alphacephei:vosk-android:0.3.47` 추가.
 2. **`WakeWordManager.kt` 구현**: 외부 저장소(`/sdcard/Android/data/com.example.photoframe/files/model-ko`)의 Vosk 한국어 모델을 로드해 `SpeechService`로 상시 대기하며, `"헤이 찬찬"` / `"찬찬"` 감지 시 콜백 실행. 동영상 소리 ON 및 음성 명령 인식 중 자동 일시 중지(`setPause`) 지원.

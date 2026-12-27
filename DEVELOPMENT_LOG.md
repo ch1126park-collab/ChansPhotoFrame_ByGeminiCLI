@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-27
+### 🛠️ 43단계: `vosk-android` 오프라인 호출어("헤이 찬찬") 실제 연동
+1. **의존성 추가 (`app/build.gradle`)**: `com.alphacephei:vosk-android:0.3.47` 추가.
+2. **`WakeWordManager.kt` 구현**: 외부 저장소(`/sdcard/Android/data/com.example.photoframe/files/model-ko`)의 Vosk 한국어 모델을 로드해 `SpeechService`로 상시 대기하며, `"헤이 찬찬"` / `"찬찬"` 감지 시 콜백 실행. 동영상 소리 ON 및 음성 명령 인식 중 자동 일시 중지(`setPause`) 지원.
+3. **빌드 & 실기기 설치**: `.\gradlew.bat assembleDebug` 성공 및 `HA1W2BQF` 태블릿 설치·실행 완료 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 42단계: 음성 인식 서비스 미지원 시 Toast 안내 추가
 1. **`VoiceAssistant.kt` 개선**: `SpeechRecognizer.isRecognitionAvailable(context)`가 `false`일 때 화면에 `"음성 인식 서비스(Google 앱 등)가 설치되어 있지 않습니다."` Toast 안내를 표시하고 `onListeningChanged(false)`를 보장.
 2. **TB371FC 실기기 원인 확인**: `pm query-services -a android.speech.RecognitionService` 결과 `No services found`로 확인(Google 앱 미설치).

@@ -309,6 +309,7 @@ fun PhotoFrameScreen(initialSettings: AppSettings, birthCal: Calendar, onSaveSet
         add(Manifest.permission.ACCESS_MEDIA_LOCATION)
         add(Manifest.permission.CAMERA)
         add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        add(Manifest.permission.RECORD_AUDIO)
     }
     var permissionsGranted by remember { mutableStateOf(requiredPermissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results -> permissionsGranted = results.values.all { it } }
@@ -372,6 +373,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     var isLongPressing by remember { mutableStateOf(false) }
     var isSwiping by remember { mutableStateOf(false) }
     var lastTransitionWasSwipe by remember { mutableStateOf(false) }
+    var isVoiceListening by remember { mutableStateOf(false) }
     val effectivePaused = isPaused || isLongPressing || isSwiping
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -399,6 +401,19 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     val metadataCache = remember { java.util.concurrent.ConcurrentHashMap<String, PhotoMetadata>() }
 
     val scope = rememberCoroutineScope()
+    val currentMeta by rememberUpdatedState(metadata)
+    val voiceAssistantRef = remember { mutableStateOf<VoiceAssistant?>(null) }
+    val onVoiceAction = remember { mutableStateOf<(String) -> Unit>({}) }
+    val voiceAssistant = remember {
+        VoiceAssistant(
+            context = context,
+            onListeningChanged = { isVoiceListening = it },
+            onResult = { spoken -> onVoiceAction.value(spoken) }
+        ).also { voiceAssistantRef.value = it }
+    }
+    DisposableEffect(Unit) {
+        onDispose { voiceAssistant.release() }
+    }
 
     LaunchedEffect(Unit, resetTrigger, settings.scanFolder) {
         isIndexing = true
@@ -484,6 +499,32 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             stripBiasStep += stripBiasDir
             if (stripBiasStep >= 10) { stripBiasStep = 10; stripBiasDir = -1 }
             else if (stripBiasStep <= 0) { stripBiasStep = 0; stripBiasDir = 1 }
+        }
+    }
+
+    onVoiceAction.value = { spoken ->
+        val cmd = spoken.replace(" ", "")
+        val m = currentMeta
+        when {
+            cmd.contains("이전") -> changePhoto(-1)
+            cmd.contains("다음") -> changePhoto(1)
+            cmd.contains("어디") -> {
+                val loc = m?.location?.takeIf { it != "위치정보 없음" && it != "위치 확인중..." }
+                val msg = if (loc != null) "${loc}에서 찍은 사진이에요." else "이 사진에는 위치 정보가 없어요."
+                voiceAssistantRef.value?.speak(msg)
+            }
+            cmd.contains("언제") -> {
+                val datePart = m?.date ?: "알 수 없는 날짜"
+                val agePart = m?.ageInfo?.let { ", $it 때" } ?: ""
+                voiceAssistantRef.value?.speak("${datePart}${agePart} 찍은 사진이에요.")
+            }
+            else -> {
+                val datePart = m?.date ?: ""
+                val agePart = m?.ageInfo ?: ""
+                val locPart = m?.location?.takeIf { it != "위치정보 없음" && it != "위치 확인중..." } ?: ""
+                val summary = listOf(datePart, agePart, locPart).filter { it.isNotBlank() }.joinToString(", ")
+                voiceAssistantRef.value?.speak(if (summary.isNotBlank()) "${summary} 사진이에요." else "사진 정보가 없어요.")
+            }
         }
     }
 
@@ -787,6 +828,22 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             }
         }
 
+        if (isVoiceListening) {
+            Surface(
+                modifier = Modifier.align(Alignment.TopCenter).systemBarsPadding().padding(top = 72.dp),
+                color = Color.Black.copy(alpha = 0.78f),
+                shape = RoundedCornerShape(20.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFD700).copy(alpha = 0.7f))
+            ) {
+                Text(
+                    text = "듣고 있어요... (\"어디\", \"언제\", \"이전\", \"다음\")",
+                    color = Color(0xFFFFD700),
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+        }
+
         if (showUI) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxHeight().weight(1f).clickable { changePhoto(-1) })
@@ -795,6 +852,15 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).background(Color.Black.copy(alpha = 0.5f)).clickable {}.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { isPaused = !isPaused }) { Icon(if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause, null, tint = Color.White) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        if (isVoiceListening) voiceAssistant.stopListening() else voiceAssistant.startListening()
+                    }) {
+                        Icon(
+                            Icons.Default.Mic,
+                            contentDescription = "음성 명령",
+                            tint = if (isVoiceListening) Color(0xFFFFD700) else Color.White
+                        )
+                    }
                     IconButton(onClick = onToggleMute) {
                         Icon(if (settings.isVideoMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, contentDescription = "음소거 토글", tint = Color.White)
                     }

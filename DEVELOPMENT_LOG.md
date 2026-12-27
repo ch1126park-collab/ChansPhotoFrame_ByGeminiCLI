@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-27
+### 🛠️ 39단계: 음성 제어 1단계 (상단 마이크 버튼 + 한국어 TTS + 음성 명령)
+1. **`VoiceAssistant.kt` & `RECORD_AUDIO` 권한 추가**: Android 내장 `TextToSpeech` (`Locale.KOREAN`) 및 `SpeechRecognizer` (`ko-KR`) 기반 음성 입출력 유틸리티 구현.
+2. **상단 마이크 버튼 및 피드백 배지 (`MainActivity.kt`)**: 상단 컨트롤 바에 마이크 아이콘 추가, 인식 중일 때 금색 강조 및 `"듣고 있어요..."` 배지 표시. 키워드(`이전`, `다음`, `어디`, `언제`) 매칭으로 사진 전환 및 위치/날짜/나이 TTS 응답 지원.
+3. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 38단계: 릴리스 APK(`assembleRelease`) 빌드 및 서명 설정
 1. **서명 및 최적화 설정 (`app/build.gradle`, `app/proguard-rules.pro`)**: 로컬 릴리스 키스토어(`app/photoframe-release.jks`, `.gitignore` 제외) 생성, `signingConfigs.release` 및 `minifyEnabled true` / `shrinkResources true` 적용.
 2. **릴리스 빌드 검증**: `.\gradlew.bat assembleRelease --offline -x lintVitalAnalyzeRelease -x lintVitalRelease` 성공 (`app/build/outputs/apk/release/app-release.apk`).

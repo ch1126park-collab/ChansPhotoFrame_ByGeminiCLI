@@ -7,6 +7,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.widget.Toast
 import java.util.Locale
 
 class VoiceAssistant(
@@ -34,7 +35,9 @@ class VoiceAssistant(
 
     fun startListening() {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            speak("음성 인식을 사용할 수 없습니다.")
+            Toast.makeText(context, "음성 인식 서비스(Google 앱 등)가 설치되어 있지 않습니다.", Toast.LENGTH_LONG).show()
+            speak("음성 인식 서비스가 설치되어 있지 않습니다.")
+            onListeningChanged(false)
             return
         }
         stopListening()

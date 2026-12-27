@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-27
+### 🛠️ 42단계: 음성 인식 서비스 미지원 시 Toast 안내 추가
+1. **`VoiceAssistant.kt` 개선**: `SpeechRecognizer.isRecognitionAvailable(context)`가 `false`일 때 화면에 `"음성 인식 서비스(Google 앱 등)가 설치되어 있지 않습니다."` Toast 안내를 표시하고 `onListeningChanged(false)`를 보장.
+2. **TB371FC 실기기 원인 확인**: `pm query-services -a android.speech.RecognitionService` 결과 `No services found`로 확인(Google 앱 미설치).
+
 ### 🛠️ 41단계: 호출어("헤이 찬찬") 상시 대기 설정 토글 및 `WakeWordManager` 골격
 1. **`AppSettings.isWakeWordEnabled` 및 설정 UI (`PhotoRepository.kt`, `PhotoFrameComponents.kt`)**: 설정 메뉴에 `호출어 상시 대기 ("헤이 찬찬")` 토글(기본값 `false`) 및 안내 문구 추가.
 2. **`WakeWordManager.kt` 신규 생성 및 연동 (`MainActivity.kt`)**: 오프라인 Vosk 모델(`model-ko`) 감지 시 `VoiceAssistant.startListening()`을 호출하는 구조와 동영상 소리 ON / 음성 인식 중 자동 일시 중지(`setPaused`) 연동 완료.

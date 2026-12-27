@@ -2,6 +2,11 @@
 
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
+## 📅 2026-12-27
+### 🛠️ 38단계: 릴리스 APK(`assembleRelease`) 빌드 및 서명 설정
+1. **서명 및 최적화 설정 (`app/build.gradle`, `app/proguard-rules.pro`)**: 로컬 릴리스 키스토어(`app/photoframe-release.jks`, `.gitignore` 제외) 생성, `signingConfigs.release` 및 `minifyEnabled true` / `shrinkResources true` 적용.
+2. **릴리스 빌드 검증**: `.\gradlew.bat assembleRelease --offline -x lintVitalAnalyzeRelease -x lintVitalRelease` 성공 (`app/build/outputs/apk/release/app-release.apk`).
+
 ## 📅 2026-12-18
 ### 🛠️ 37단계: `sync_exif_gps.ps1` 로그·체크포인트·초기화·오류 개선
 1. **100장 단위 진행 로그 & GPS 주입 로그**: 100장마다 진행 현황(`[진행]`)을 출력하고, GPS 주입 시 대상/원본 경로(`[주입 완료]`)를 출력하도록 개선.

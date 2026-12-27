@@ -3,6 +3,11 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-27
+### 🛠️ 41단계: 호출어("헤이 찬찬") 상시 대기 설정 토글 및 `WakeWordManager` 골격
+1. **`AppSettings.isWakeWordEnabled` 및 설정 UI (`PhotoRepository.kt`, `PhotoFrameComponents.kt`)**: 설정 메뉴에 `호출어 상시 대기 ("헤이 찬찬")` 토글(기본값 `false`) 및 안내 문구 추가.
+2. **`WakeWordManager.kt` 신규 생성 및 연동 (`MainActivity.kt`)**: 오프라인 Vosk 모델(`model-ko`) 감지 시 `VoiceAssistant.startListening()`을 호출하는 구조와 동영상 소리 ON / 음성 인식 중 자동 일시 중지(`setPaused`) 연동 완료.
+3. **빌드 검증**: `.\gradlew.bat assembleDebug --offline` 성공 확인 (로컬 Git 커밋만 수행).
+
 ### 🛠️ 40단계: 음성 명령 대기 중 슬라이드쇼 일시정지
 1. **`effectivePaused`에 `isVoiceListening` 추가 (`MainActivity.kt`)**: 마이크 버튼 클릭 후 음성 명령을 기다리는 동안 슬라이드쇼 타이머가 멈추도록 수정.
 2. **에뮬레이터 음성 인식 미동작 원인 확인**: `logcat`에서 `SodaSpeechRecognizer: Failed to get language pack of required locale: error 12` (`ko-KR` 오프라인 언어팩 미설치) 확인.

@@ -173,7 +173,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                     prefs.getBoolean("is_auto_start", false),
                     prefs.getBoolean("is_video_muted", true),
                     prefs.getString("scan_folder", "Media/Photoframe") ?: "Media/Photoframe",
-                    prefs.getBoolean("show_thumbnail_strip", true)
+                    prefs.getBoolean("show_thumbnail_strip", true),
+                    prefs.getBoolean("is_wake_word", false)
                 ) }
                 LaunchedEffect(initialSettings.isPresenceDetectionMode) { if (initialSettings.isPresenceDetectionMode) startPresenceDetection(this@MainActivity) }
                 LaunchedEffect(initialSettings.isAutoStartEnabled) { if (initialSettings.isAutoStartEnabled) AutoStartService.start(this@MainActivity) }
@@ -291,6 +292,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             putBoolean("is_video_muted", s.isVideoMuted)
             putString("scan_folder", s.scanFolder)
             putBoolean("show_thumbnail_strip", s.isShowThumbnailStrip)
+            putBoolean("is_wake_word", s.isWakeWordEnabled)
             apply() 
         } 
         if (s.isPresenceDetectionMode) startPresenceDetection(this) else stopPresenceDetection(this)
@@ -411,8 +413,20 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
             onResult = { spoken -> onVoiceAction.value(spoken) }
         ).also { voiceAssistantRef.value = it }
     }
+    val wakeWordManager = remember {
+        WakeWordManager(context = context) {
+            isVoiceListening = true
+            voiceAssistantRef.value?.startListening()
+        }
+    }
+    LaunchedEffect(settings.isWakeWordEnabled) {
+        if (settings.isWakeWordEnabled) wakeWordManager.start() else wakeWordManager.stop()
+    }
     DisposableEffect(Unit) {
-        onDispose { voiceAssistant.release() }
+        onDispose {
+            wakeWordManager.stop()
+            voiceAssistant.release()
+        }
     }
 
     LaunchedEffect(Unit, resetTrigger, settings.scanFolder) {
@@ -575,6 +589,9 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
         } 
     }
     val isCurrentVideo = currentPhotoFile?.let { PhotoMetadataExtractor.isVideoFile(it) } == true
+    LaunchedEffect(isCurrentVideo, settings.isVideoMuted, isVoiceListening) {
+        wakeWordManager.setPaused((isCurrentVideo && !settings.isVideoMuted) || isVoiceListening)
+    }
     var activeVideoView by remember { mutableStateOf<VideoView?>(null) }
     LaunchedEffect(photoPool, isLandscape, isRelatedModeActive, settings.isHighlightMode) { if (currentPhotoFile == null && photoPool.isNotEmpty()) changePhoto(1) }
     LaunchedEffect(effectivePaused, settings, isLandscape, isCurrentVideo) {

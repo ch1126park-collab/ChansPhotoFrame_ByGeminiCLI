@@ -106,6 +106,15 @@ fun SettingsDialog(s: AppSettings, onC: (AppSettings) -> Unit, onClose: () -> Un
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isVideoMuted, { onC(s.copy(isVideoMuted = it)) }); Text("동영상 음소거") }
                 Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isShowThumbnailStrip, { onC(s.copy(isShowThumbnailStrip = it)) }); Text("상단 이전/다음 썸네일 항상 표시") }
+                Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(s.isWakeWordEnabled, { onC(s.copy(isWakeWordEnabled = it)) }); Text("호출어 상시 대기 (\"헤이 찬찬\")") }
+                if (s.isWakeWordEnabled) {
+                    Text(
+                        text = "동영상 재생(소리 ON) 시 오인식 방지를 위해 자동 일시 중지됩니다.",
+                        fontSize = 11.sp,
+                        color = Color.Gray,
+                        modifier = Modifier.padding(start = 36.dp, bottom = 4.dp)
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
                 Text("정보창 위치 (Smart Placement)")
                 Row(Modifier.selectableGroup()) {

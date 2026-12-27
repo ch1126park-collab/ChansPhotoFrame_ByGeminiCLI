@@ -374,7 +374,7 @@ fun PhotoSlideshow(settings: AppSettings, birthCal: Calendar, onOpenSettings: ()
     var isSwiping by remember { mutableStateOf(false) }
     var lastTransitionWasSwipe by remember { mutableStateOf(false) }
     var isVoiceListening by remember { mutableStateOf(false) }
-    val effectivePaused = isPaused || isLongPressing || isSwiping
+    val effectivePaused = isPaused || isLongPressing || isSwiping || isVoiceListening
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val swipeOffsetX = remember { Animatable(0f) }

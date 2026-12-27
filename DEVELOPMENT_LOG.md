@@ -3,6 +3,10 @@
 이 파일은 대화 내용과 개발 진행 상황을 기록하는 로그입니다.
 
 ## 📅 2026-12-27
+### 🛠️ 40단계: 음성 명령 대기 중 슬라이드쇼 일시정지
+1. **`effectivePaused`에 `isVoiceListening` 추가 (`MainActivity.kt`)**: 마이크 버튼 클릭 후 음성 명령을 기다리는 동안 슬라이드쇼 타이머가 멈추도록 수정.
+2. **에뮬레이터 음성 인식 미동작 원인 확인**: `logcat`에서 `SodaSpeechRecognizer: Failed to get language pack of required locale: error 12` (`ko-KR` 오프라인 언어팩 미설치) 확인.
+
 ### 🛠️ 39단계: 음성 제어 1단계 (상단 마이크 버튼 + 한국어 TTS + 음성 명령)
 1. **`VoiceAssistant.kt` & `RECORD_AUDIO` 권한 추가**: Android 내장 `TextToSpeech` (`Locale.KOREAN`) 및 `SpeechRecognizer` (`ko-KR`) 기반 음성 입출력 유틸리티 구현.
 2. **상단 마이크 버튼 및 피드백 배지 (`MainActivity.kt`)**: 상단 컨트롤 바에 마이크 아이콘 추가, 인식 중일 때 금색 강조 및 `"듣고 있어요..."` 배지 표시. 키워드(`이전`, `다음`, `어디`, `언제`) 매칭으로 사진 전환 및 위치/날짜/나이 TTS 응답 지원.
